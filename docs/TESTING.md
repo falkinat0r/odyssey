@@ -5,7 +5,7 @@
 ```powershell
 # Windows (diese Entwicklungsumgebung)
 .venv\Scripts\python.exe -m pytest tests\ -q
-# -> 153 passed
+# -> 187 passed
 
 # Linux/macOS
 .venv/bin/python -m pytest tests -q
@@ -19,9 +19,9 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 
 | Modul | Tests | Schwerpunkt |
 | --- | --- | --- |
-| `test_smoke.py` | 5 | App startet, Schema, Seed 36 (30/3/3), Healthcheck, Host-Header ohne Prüfung (Allowlist entfernt) |
-| `test_engine.py` | 38 | Reproduzierbarkeit, Abnahmeptest 2 (sq001/sq022-Fixture), Zeitfenster, Modusgrenzen 120/121·240/241·720/721, Budget/Ort inklusiv, Sperrfristen 24 h/30 d (Grenzwert), Themen-Balance, Sonnenabstand 29/30/60/61, Sonnen-Dauer-Passung, Sommerzeitwechsel, Regen 59/60 %, Tageslicht, Leerer-Pool-Diagnosen |
-| `test_api.py` | 26 | Abnahmeptest 1 (erste Karte aus 36), Zustandsmaschine, Idempotenz (Replay), Doppeltipp, **parallele** Draws (3 Threads → höchstens eine offene Karte), Neustart-Persistenz, CSRF (403), Aktions-IDs (400), Sitzungsregeln (ordinal, 30 min, offener Karte hält Sitzung, erster Start), Filter-Persistenz, Reset nach Abschluss |
+| `test_smoke.py` | 6 | App startet, Schema, Seed 36 (30/3/3), Healthcheck, Host-Header ohne Prüfung (Allowlist entfernt) |
+| `test_engine.py` | 41 | Reproduzierbarkeit, Abnahmeptest 2 (sq001/sq022-Fixture), Zeitfenster, Modusgrenzen 120/121·240/241·720/721, Budget/Ort inklusiv, Sperrfristen 24 h/30 d (Grenzwert), Themen-Balance, Sonnenabstand 29/30/60/61, Sonnen-Dauer-Passung, Sommerzeitwechsel, Regen 59/60 %, Tageslicht, Leerer-Pool-Diagnosen; V0.1.1: kumulative Obergrenze, `exclusive`-Bänder, `count_available` |
+| `test_api.py` | 56 | Abnahmeptest 1 (erste Karte aus 36), Zustandsmaschine, Idempotenz (Replay), Doppeltipp, **parallele** Draws (3 Threads → höchstens eine offene Karte), Neustart-Persistenz, CSRF (403), Aktions-IDs (400), Sitzungsregeln (ordinal, 30 min, offener Karte hält Sitzung, erster Start), Filter-Persistenz, Reset nach Abschluss; V0.1.1: `/filter-count` (read-only, Engine-getreu), Migration `settings_version`, Reload-Sicherheit (Empty/Bestätigung), Wetterstrip nur mit frischem Cache, Empty-Relax-Optionen, Started-Ansicht |
 | `test_csv.py` | 31 | Kopfzeile exakt/Reihenfolge, BOM, Kodierung, Größe/Zeilenlimits, ID-Muster, Textlimits, Formelzeichen, Enums, Duplikate, Quoting, Vorschau-Zählung, transaktionales Upsert, Token einmalig, Katalogkonflikt, Alles-oder-nichts, > 720 min Altimport, hidden/Round-Trip, Seed |
 | `test_weather.py` | 18 | Payload-Validierung (unvollständig, unplausibel, Sonnenzeiten), Abruf mit injizierter `fetch_fn` (Erfolg, Netzwerkfehler, kaputtes JSON, unplausibel, ohne Konfiguration keine Anfragen), Cache-Frische 2 h/24 h, fremder Standort, URL-Parameter |
 | `test_gamification.py` | 28 | XP-Tabelle an allen Grenzen (parametrisiert), Level-Formel (parametrisiert), alle sechs Erfolge knapp unter/an der Schwelle, Idempotenz |
@@ -44,10 +44,11 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 5. **CSV-Vertrag (Seed erneut, geänderte Zeile, Fehler blockiert alles,
    BOM/Umlaute/Quoting/Duplikat/Formel/veraltete Vorschau/Round-Trip):**
    automatisiert (`test_csv.py`). ✔
-6. **360/412 px ohne horizontales Scrollen:** **nicht durchgeführt** (kein
-   Browser-Automatisierungstool in dieser Umgebung). CSS ist mobile-first
-   mit `max-width: 560px`, `box-sizing: border-box`, fluide Typografie –
-   manuelle Prüfschritte unten. *Backup → leeres Volume → Verlauf identisch:*
+6. **360/412 px ohne horizontales Scrollen:** automatisiert mit
+   Playwright/Chromium bei 360×800, 390×844, 412×915, 768×1024 und
+   1440×900 (kein horizontales Scrollen auf keiner Seite; Vorgehen und
+   Skripte in `docs/PROGRESS.md` → V0.1.1).
+   *Backup → leeres Volume → Verlauf identisch:*
    automatisiert (`test_backup_wiederherstellung_liefert_identen_zustand`). ✔
 7. **Zeitgrenzen + Filterwechsel bei aktivem Angebot:** automatisiert
    (`test_modus_grenzen`, `test_ueber_720_nie_im_angebot`,
@@ -72,10 +73,11 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
   (`flask --app wsgi weather-fetch` → „Wetter nicht konfiguriert …",
   Exit-Code 1 wie dokumentiert). Exakte Prüfschritte:
   `docs/DEPLOYMENT.md` → Variante A, Schritt 3.
-- **Browser-Breiten 360/412/768/1440 px:** kein Playwright/Browser
-  verfügbar. Manuell: Seite bei 360 px Breite öffnen (Entwicklermodus →
-  iPhone SE), sicherstellen dass kein horizontales Scrollen entsteht;
-  gleicher Check bei 412 px (Pixel 7).
+- **Browser-Breiten:** seit V0.1.1 mit Playwright/Chromium abgedeckt
+  (360×800, 390×844, 412×915, 768×1024, 1440×900 – siehe Abschnitt
+  „Browser-QA V0.1.1"). Der verbleibende manuelle Rest ist nur die
+  Prüfung auf einem **echten Mobilgerät** (Touch-Feel, Safe-Area,
+  Tastatur-Überlagerung).
 - **Mobilgerät + Tailscale:** nach Deployment (docs/DEPLOYMENT.md) auf dem
   Handy öffnen, „Zum Startbildschirm hinzufügen" tippen, App im homescreen
   starten, eine Quest ziehen/starten/abschließen.
@@ -85,8 +87,8 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 Zusätzlich zu pytest wurde gegen den laufenden Flask-Dev-Server geprüft
 (echte HTTP-Requests, Cookie-Session, CSRF):
 
-- `GET /`, `/history`, `/progress`, `/manage`, `/healthz`, `/export.csv`,
-  alle Static-Dateien → 200.
+- `GET /`, `/history`, `/progress`, `/manage` (leitet auf `/settings` um),
+  `/healthz`, `/export.csv`, alle Static-Dateien → 200/302.
 - Ziehen → Replay (gleiche Aktions-ID) → Start → Abschluss (+20 XP,
   Erfolg „Losgezogen") → Verlauf enthält die Quest.
 - Fehlerfälle: ohne CSRF → 403, ohne `action_id` → 400.
@@ -96,3 +98,41 @@ Zusätzlich zu pytest wurde gegen den laufenden Flask-Dev-Server geprüft
 Skripte (temporär, nicht im Repo): `e2e_smoke.py`, `e2e_nojs.py` –
 Kernprüfungen sind als pytest-Tests 1:1 abgebaut und bleiben daher
 reproduzierbar.
+
+## Browser-QA V0.1.1 (Playwright/Chromium, durchgeführt)
+
+Für V0.1.1 wurde die Oberfläche mit Playwright (Chromium) gegen den
+laufenden Dev-Server geprüft – isolierte Test-DB (echte Nutzerdaten
+blieben unberührt), 5 Viewports: 360×800, 390×844, 412×915, 768×1024,
+1440×900.
+
+Geprüft und bestanden (Stufen-Verifikation je Commit, Skripte im
+temporären Verzeichnis `…\opencode\odyssey-shots\`):
+
+- **P0:** Toasts ohne leeren Balken; Empty-State und Bestätigung
+  überleben Reload (Session-Slots); Filter-Formular mit Submit-Button;
+  Ziehung blockiert, solange Filter-Änderungen ungesichert sind, mit
+  Wiederholungsplan (gleiche `action_id`).
+- **P1:** `/filter-count` zählt Engine-getreu und ohne Nebenwirkungen;
+  Legacy-`mode` wird übersetzt; `exclusive` reproduziert alte Bänder.
+- **P2/C3:** Shell (Marke, Level-Chip, Boden-Navigation mit
+  `aria-current`), Icons pixelgeprüft, `/manage` → `/settings`-Redirect.
+- **P3/C4:** Live-Zählung aktualisiert sich nach Filterwechsel;
+  Filter-Sheet öffnet/schließt (Klick + ESC); Wetterstrip erscheint
+  nur bei frischem Cache; Empty-State bietet einmalige Lockerungen an
+  (gespeicherte Filter bleiben unverändert); gestartete Karte zeigt
+  Startzeit + laufende Zeitspanne.
+- **P4/C5:** Verlauf/Erfolge/Einstellungen/Fehlerseite mit neuer Shell;
+  Touch-Ziele ≥ 48 px (Nav-Items, Buttons); kein horizontales Scrollen
+  bei 360 px auf allen Seiten; No-JS-Formulare (Filter + Ziehen)
+  funktionsfähig; 404 mit Shell + Zurück-Link.
+
+Grenzen (kennzeichnen):
+
+- Die Prüfung ist **programmatisch** (Geometrie, Okklusion, Computed
+  Styles, DOM/Text). Eine echte visuelle Inspektion durch einen
+  Menschen (Pixel-Feinschliff, Font-Rendering) steht aus – diese
+  Umgebung kann keine Bildinhalte auswerten.
+- Echtes Mobilgerät + Tailscale weiterhin **nicht prüfbar** (kein
+  Gerät/Tailnet hier); Prüfschritte: docs/DEPLOYMENT.md +
+  „Zum Startbildschirm hinzufügen".

@@ -1,7 +1,8 @@
 # CSV-Import/Export — der Vertrag
 
 Verbindlich für Seed (`quests.csv`), Export (`/export.csv`) und Import
-(`/manage` → CSV-Import). Implementierung: `app/csvio.py` (echter
+(`/settings` → Katalog → CSV-Import; `/manage` leitet dorthin um).
+Implementierung: `app/csvio.py` (echter
 `csv`-Parser, keine Handarbeit).
 
 ## Format

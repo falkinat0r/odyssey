@@ -64,7 +64,7 @@ deutsche Commit-Meldungen im Stil der Historie).
 
 ## Tests
 
-- Suite: `python -m pytest tests\ -q` (aktuell 153 Tests, alle müssen grün).
+- Suite: `python -m pytest tests\ -q` (aktuell 187 Tests, alle müssen grün).
 - Neue Regeln bekommen Tests mit kleinen Fixtures (siehe `tests/conftest.py`:
   `empty_catalog`, `insert_quest`, `csrf_from_page`, `post_json`).
 - Zeitabhängige Logik getestet über injizierte `now`/`rng` – nie von der

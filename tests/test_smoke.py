@@ -41,3 +41,13 @@ def test_jeder_host_header_wird_akzeptiert(app):
     Single-User-Dienst im Tailnet/LAN): Jeder Host-Header wird bedient."""
     response = app.test_client().get("/", headers={"Host": "beliebiger-host.example"})
     assert response.status_code == 200
+
+
+def test_version_im_footer_sichtbar(client):
+    """V0.1.1: Die App-Version steht im Footer (app.__version__)."""
+    from app import __version__
+
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f"ODYSSEY {__version__}" in html

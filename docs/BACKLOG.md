@@ -21,9 +21,11 @@ Homelab-Betrieb).
 7. **Performance:** bei wachsendem Katalog Indizes prüfen (heute:
    `quests.id` PK, Run-Indizes); SQLite-WAL ist für Single-User mehr als
    ausreichend.
-8. **E2E-Browserautomatisierung:** Playwright-Suite für die Breitenprüfungen
-   360/412/768/1440 (lokal fehlendes Node/Docker nachrüsten, dann in CI
-   oder manuell ausführen).
+8. **E2E-Browserautomatisierung:** Die Breitenprüfungen (360/412/768/1440)
+   wurden für V0.1.1 mit temporären Playwright-Skripten durchgeführt
+   (siehe docs/TESTING.md → „Browser-QA V0.1.1"). Offen: die Suite
+   fest ins Repo/CI überführen (Node/Docker nachrüsten) und um
+   Okklusions-/Kontrast-Checks erweitern.
 
 ## Bewusst nicht geplant (V0.1)
 

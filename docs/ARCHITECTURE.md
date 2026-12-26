@@ -40,7 +40,7 @@ Regeln (siehe auch `AGENTS.md`):
 | `quests` | Katalog (id, titel, auftrag, thema, minuten, euro, ort, zeit, aktiv, hidden) |
 | `sessions` | Pilot-Sitzungen (created/last_draw, `first_start_ordinal`) |
 | `runs` | Karten mit `snapshot`+`context`, Status, ordinal, xp |
-| `settings` | Filter (mode, max_minutes, budget, ort) |
+| `settings` | Filter als Key-Value-Paare (max_minutes, budget, ort, exclusive; `mode` nur Legacy-Eingabe). Migration `settings_version=2` überführt alte Modi treu (Meta-Flag) |
 | `xp_ledger` | XP-Buchung, **run_id als Primärschlüssel** (doppelte Vergabe unmöglich) |
 | `achievements` | Freigeschaltete Erfolge (code, run_id, unlocked_at) |
 | `weather_cache` | Letzter gültiger Wetterstand je Referenzort (atomarer Ersatz) |
@@ -87,9 +87,15 @@ Fenster in **Europe/Berlin** (`app/timeutil.py`).
 ## HTTP-Oberfläche (Auszug, `app/views.py`)
 
 - `GET /` (SSR), `GET /state` (JSON für JS-Layer)
-- `POST /draw`, `POST /runs/<id>/start|done|abort|hide`, `POST /unhide/<quest>`
-- `POST /settings` (Filter-Autosave), `GET /history`, `GET /progress`,
-  `GET /manage`, `POST /manage/quest/<id>/hidden|aktiv`
+- `POST /draw` (mit optionalem `relax`-Feld für einmalige Lockerungen im
+  Empty-State – wirkt nur auf genau diese Ziehung), `POST /runs/<id>/start|done|abort|hide`,
+  `POST /unhide/<quest>`, `POST /dismiss-confirmation`
+- `POST /settings` (Filter-Autosave), `POST /filter-count` (rein lesend:
+  Trefferzahl für die gewählten Filter, ohne Ziehungs-/Historieneben-
+  wirkungen; teilt `_candidate_pool`/`count_available` mit der Engine),
+  `GET /history`, `GET /progress`, `GET /settings`
+- `GET /manage` → 302 auf `/settings` (Katalogverwaltung + CSV-Import/Export
+  liegen jetzt unter Einstellungen), `POST /manage/quest/<id>/hidden|aktiv`
 - `GET /export.csv`, `POST /import/preview`, `POST /import/confirm`
 - `GET /healthz` (Container-Healthcheck)
 
@@ -116,14 +122,32 @@ sonst Redirect auf `/` (No-JS-Fallback mit Flash-Nachricht in der Session).
 - Sonnenkarten: nur wenn Ereignis in 30–60 min (inklusiv) **und** ≤ Dauer;
   Pausen-Override umgeht sie nie.
 
+## Filtermodell (V0.1.1)
+
+Statt strikter Zeit-Modi (Kurz/Abenteuer/Tagesausflug) gilt eine
+**kumulative Zeitobergrenze** („Quests bis X Minuten"; Presets
+30/60/120/240/720, Default 120). Das optionale Flag `exclusive`
+(„Nur diese Größenordnung") reproduziert die alten Bänder exakt
+(Kurz 1–120, Abenteuer 121–240, Tagesausflug 241–720). Legacy-`mode`-POSTs
+alter Clients werden in `update_settings` migrationstreu übersetzt
+(Obergrenze + `exclusive`); ein explizites `exclusive` im Payload schlägt
+die Übersetzung. > 720 min wird nie angeboten (nur Altimport).
+
 ## Frontend
 
 Server-gerendertes Jinja2 (`app/templates/`) + ein dünnes
-`static/app.js` (~150 Zeilen): Fetch-Submit mit Reload nach bestätigter
+`static/app.js` (~300 Zeilen): Fetch-Submit mit Reload nach bestätigter
 Transaktion, Toast „Nicht gespeichert · Erneut versuchen" mit Retry über
-**dieselbe** Aktions-ID, Filter-Autosave in Reihenfolge (Queue), bei
-unklarem Ausgang Reload des Serverstands. Ohne JavaScript sind alle
-Aktionen normale Formulare.
+**dieselbe** Aktions-ID, Filter-Autosave in Reihenfolge (Queue – die
+Ziehung wartet auf offene Änderungen), Live-Trefferzahl per
+`POST /filter-count`, Sheet-Steuerung (ESC) und Elapsed-Tick der
+gestarteten Karte. Ohne JavaScript sind alle Aktionen normale Formulare
+(Filter-Bottom-Sheet als `details`/`summary`).
+
+Shell (V0.1.1): Kopfzeile mit Marke + Level-Chip, fixe Boden-Navigation
+(Entdecken · Verlauf · Erfolge · Einstellungen) mit `aria-current`;
+Design-System in `style.css` (Token-Palette, Dark Mode via
+`prefers-color-scheme`, Höhenlinien-Muster, Touch-Ziele ≥ 48 px).
 
 ## Bewusste Vereinfachungen (V0.1)
 

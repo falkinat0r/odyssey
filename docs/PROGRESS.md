@@ -82,6 +82,50 @@ Legende: ✔ fertig + getestet · ◐ fertig, Prüfung extern ausstehend · ✗ 
 - ◐ Abnahme 6 (Breiten 360/412 px) und Mobilgerät-/Tailscale-Prüfung:
   **manuell nach Deployment** (Anleitung in docs/TESTING.md).
 
+## V0.1.1 — UI/UX-Verfeinerung (Branch `feature/v0.1.1-ui-ux-refinement`)
+
+Ausgangspunkt: Browser-QA-Durchlauf mit Playwright (Chromium) über die
+bestehende V0.1-Oberfläche bei 5 Viewports (360×800, 390×844, 412×915,
+768×1024, 1440×900). Befunde als P0–P4 in Commits umgesetzt:
+
+- ✔ **P0 – Bugfixes:** persistente Session-Slots für Empty-State und
+  Bestätigung (reload-sicher), Toast `[hidden]`, Submit-Buttons in allen
+  Formularen, Ziehung wartet auf offene Filter-Änderungen (+ Retry-Plan),
+  Accept-Header-Klassifizierung korrigiert (`_wants_json`).
+- ✔ **P1 – Filtermodell:** kumulative Zeitobergrenze (Presets
+  30/60/120/240/720, Default 120), optionales `exclusive` („Nur diese
+  Größenordnung") reproduziert alte Modi exakt; Migration über
+  `settings_version=2` (Bestandsfilter bleiben erhalten); Engine
+  `_candidate_pool`/`count_available` als gemeinsame Source of Truth.
+- ✔ **P2 – Design-System + Branding:** Token-Palette, Dark Mode,
+  Höhenlinien-Muster, Boden-Navigation, Nadel-Logo/Icons (BUG-008:
+  doppelte ×255-Skalierung in `make_icons.py` behoben), `/settings`
+  statt `/manage`.
+- ✔ **P3 – Startseite neu:** Wetter-Kontextleiste (nur echter Cache),
+  Hero, Live-Chips (`POST /filter-count`), Filter-Bottom-Sheet
+  (details/summary, No-JS-fähig), Themen-Icons + Meta-Chips auf Karten,
+  gestartete Karte mit Startzeit/vergangener Zeit, Level-Balken in der
+  Bestätigung, einmalige Lockerungs-Angebote im Empty-State.
+- ✔ **P4 – Feinschliff:** tote footer-nav-CSS entfernt; Verlauf/Erfolge/
+  Einstellungen/Fehlerseite mit neuer Shell verifiziert.
+- ✔ **Live-Zählung** als lesender Endpoint ohne Ziehungspfad-
+  Nebenwirkungen (keine Historien-/Draw-Seiteneffekte).
+- ✔ Suite 153 → **187 Tests** (+34), alle grün; Browser-Verifikation
+  (Playwright) je Commit-Stufe bestanden, inkl. No-JS-Pfad, 404-Seite,
+  Touch-Ziele ≥ 48 px, kein horizontales Scrollen bei 360 px.
+- ✔ Vorher-/Nachher-Screenshots (9 + 10 PNG) außerhalb des Repos in
+  `%TEMP%\opencode\odyssey-before\` bzw. `…\odyssey-after\` (bewusst
+  nicht im Repo – keine Binär-Dateien im Versionsverlauf).
+
+### Abweichung vom Pflichtenheft (freigegeben)
+
+- L7 „Zeit-Modi": strikte Bänder (Kurz/Abenteuer/Tagesausflug) werden
+  durch eine kumulative Obergrenze mit optionalem Größenordnungs-
+  Exclusive ersetzt. Begründung: bei „bis 4 h" passen auch kurze
+  Quests (bisherige Hürde), Empty-Pools sinken; `exclusive=1` hält das
+  alte Verhalten bereit. Die Migration überführt Bestandsfilter treu
+  (Meta-Flag `settings_version`).
+
 ## Offene Punkte (bewusst)
 
 - Docker-/Browser-/Geräte-Prüfungen (extern, nicht in dieser Umgebung

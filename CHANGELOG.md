@@ -4,7 +4,109 @@ Alle nennenswerten Änderungen dieses Projekts. Format orientiert sich an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/); Versionsschema:
 bis V0.1abnahme `V0.x`, danach semantisch.
 
-## [Unveröffentlicht]
+## [0.1.1] – 2026-12-26
+
+UI/UX-Verfeinerung auf Basis eines Browser-QA-Durchlaufs (Playwright,
+5 Viewports). Kein Datenverlust: Quest-Historien, XP, Erfolge und der
+CSV-Vertrag bleiben unverändert; alte Filter werden migrationstreu
+übernommen (Meta-Flag `settings_version=2`).
+
+### Behoben
+
+- **Leere Fehler-Toasts:** Fehlermeldungen wurden teils ohne Text
+  gerendert; Toast-Leiste hat jetzt `[hidden]`-Support und aussagekräftige
+  deutsche Meldungen für jeden Fehlerzustand.
+- **Empty-State überlebte keinen Reload:** Der Hinweis „keine passende
+  Quest" ging beim Neuladen verloren; jetzt persistenter
+  Session-Slot (`pending_empty`) mit Reload-Sicherheit.
+- **Bestätigung nach Quest-Abschluss ging beim Reload verloren:**
+  ebenfalls persistenter Slot (`pending_confirmation`),abbrechbar über
+  neuen Endpoint `POST /dismiss-confirmation`.
+- **Filter-Formular ohne Submit-Button** (und damit ohne JS nicht
+  nutzbar): expliziter „Anwenden"-Button in allen Formularen.
+- **Ziehung trotz fehlgeschlagenem Speichern der Filter:** Filter-
+  Änderungen laufen jetzt über eine Queue; die Ziehung wartet auf
+  offene Änderungen und bietet nach Netzwerkfehlern einen Wieder-
+  holungsplan mit derselben `action_id` an (Idempotenz schützt doppelt).
+- **Browser-Accept-Header `*/*;q=0.8` wurde als JSON-Client fehl-
+  klassifiziert:** `_wants_json` prüft jetzt nur explizite JSON-Akzept-
+  zepte; Formular-POSTs bleiben Formulare.
+- **PWA-Icons waren leere weiße Quadrate:** `make_icons.py` skalierte
+  Farben doppelt (×255 twice); korrigiert und pixelgeprüft (Nadel-
+  Motiv, dunkelgrün auf warmweiß).
+- **Dark-Mode-Kontrast:** Primary-Textfarben (aktiver Nav-Item, Chips,
+  XP-Balken, Fokus-Ringe, Retry-Button) lieferten dunkel nur ~2,1–2,6:1
+  (< 4,5:1). Neuer Token `--primary-text` (hell = `#245443` wie
+  bisher, dunkel = `#6bab92`); schlechtester gemessener Kontrast nach
+  dem Fix 6,10:1 (Playwright-Messung, beide Farbschemata).
+
+### Hinzugefügt
+
+- **App-Shell:** Kopfzeile mit Marke (Nadel-Motiv) + Level-Chip, fixe
+  Boden-Navigation (Entdecken · Verlauf · Erfolge · Einstellungen) mit
+  `aria-current`; `/manage` leitet auf `/settings` um (Katalog-
+  verwaltung + CSV-Import/Export dorthin ziehen).
+- **Design-System** (`style.css`): Token-Palette (warmweiß `#FAF9F6`,
+  Surface `#FFFFFF`, Primary `#245443`, Primary-Dark `#173D30`,
+  Anthrazit `#202522`, Sekundärtext `#68716B`, Linie `#E3E7E2`,
+  Akzent `#C39A57` nur für Icons/Grafik – Kontrast auf Text < 4,5:1),
+  Dark Mode via `prefers-color-scheme`, dezentes Höhenlinien-Muster,
+  Karten/Meta-Chips/Buttons ≥ 48 px Touch-Ziele.
+- **Neues Filtermodell:** kumulative Zeitobergrenze (Presets 30/60/120/
+  240/720, Default 120) statt strikter Modi; optional „Nur diese
+  Größenordnung" (`exclusive`) reproduziert die alten Bänder exakt.
+  Legacy-`mode`-Werte werden weiterhin akzeptiert und übersetzt.
+- **Live-Trefferzahl:** neuer lesender Endpoint `POST /filter-count`
+  (teilt `_candidate_pool`/`count_available` mit der Engine – eine
+  Source of Truth, keine Ziehungspfad-Nebenwirkungen); Chip auf der
+  Startseite + Zähler im Filter-Sheet aktualisieren sich nach jeder
+  Filteränderung.
+- **Startseite neu:** Wetter-Kontextleiste (nur bei frischem Cache:
+  Ort, Temperatur, Regenrisiko 6 h, Sonnenauf/-untergang – keine
+  erfundenen Werte), Hero-Aktion, Chip-Zeile mit aktiven Filtern,
+  Filter als Bottom-Sheet (`details`/`summary`, ohne JS funktions-
+  fähig, ESC schließt).
+- **Quest-Karte:** Themen-Icon (9 Theme-Zuordnungen), Meta-Chips
+  (Zeit/Budget/Ort/Thema + Sonnenereignis), gestartete Karte zeigt
+  Startzeit + laufende Zeitspanne (servergerendert, per JS alle 30 s
+  nachgetaktet).
+- **Bestätigungsansicht:** Level-Fortschrittsbalken nach XP.
+- **Leerer Pool:** einmalige Lockerungs-Angebote (relax) als
+  Einzelfeld-Parameter auf `/draw` – sie weiten NUR genau diese eine
+  Ziehung, gespeicherte Filter bleiben unangetastet (L7); Cooldown-
+  Lockerung bleibt beim bestehenden „Trotzdem ziehen".
+- **Version:** `app.__version__ = "0.1.1"`, sichtbar im Footer.
+
+### Geändert
+
+- Startseite rendert statt Karten-Stapel eine klare Hero-Ansicht;
+  die Kartenaktionen bleiben identisch (Starten/Abschließen/Abbrechen/
+  Neu ziehen/Dauerhaft ausblenden).
+- `/filter-count` ist bewusst schreibschutz: nur Count, keine
+  Zustandsänderung, keine Historienebenwirkungen.
+- Footer-Navigation entfernt (durch Boden-Navigation ersetzt);
+  zugehörige CSS-Regeln gelöscht.
+- README-Features-Abschnitt auf V0.1.1 gehoben; Testzahl 153 → 187.
+
+### Abweichung vom Pflichtenheft (freigegeben)
+
+- **Kumulative Zeitobergrenze ersetzt strikte Zeit-Modi** (L7): bei
+  4 Stunden passen auch 30-Minuten-Quests; „Nur diese Größenordnung"
+  stellt das alte Verhalten her. Begründung + Migrationspfad in
+  `docs/PROGRESS.md` (Abschnitt V0.1.1).
+
+### QA & Tests
+
+- Playwright-Browser-QA über 5 Viewports (360×800, 390×844, 412×915,
+  768×1024, 1440×900): kein horizontales Scrollen, keine über-
+  deckenden Elemente, Touch-Ziele ≥ 48 px, leere Toasts behoben,
+  No-JS-Formulare funktionsfähig. Vorher-/Nachher-Screenshots liegen
+  außerhalb des Repos (Temp-Verzeichnis, siehe `docs/PROGRESS.md`).
+- Suite: **187 pytest-Tests** (V0.1.1: +34 gegenüber V0.1), alle grün.
+  Neue Tests: Filtermodell/Migration, Live-Zählung, Wetterstrip nur
+  mit frischem Cache, Empty-Relax-Optionen, Started-Ansicht.
+
+## [0.1.0] – V0.1 (Iterationen 0–6)
 
 ### Hinzugefügt (V0.1, Iterationen 0–6)
 

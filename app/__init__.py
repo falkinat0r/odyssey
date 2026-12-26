@@ -14,6 +14,8 @@ from werkzeug.exceptions import HTTPException
 from . import csvio, db
 from .config import Config, load_config
 
+__version__ = "0.1.1"
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SEED_PATH = BASE_DIR / "quests.csv"
 
@@ -100,6 +102,7 @@ def create_app(config: Config | None = None) -> Flask:
 
     app.jinja_env.globals["uuid_hex"] = lambda: _uuid.uuid4().hex
     app.jinja_env.globals["license_label"] = LICENSE_LABEL
+    app.jinja_env.globals["app_version"] = __version__
 
     from .cli import register_cli
 

@@ -8,10 +8,15 @@ Sperrfristen gegen Wiederholung und einem ruhigen Fortschrittssystem.
 Selbst gehostet, mobil optimiert, ohne Konto, ohne Tracking, ohne KI im
 Kernpfad. Single-User, Zugriff über Tailscale.
 
-## Features (V0.1)
+## Features (V0.1.1)
 
 - **Eine Hauptaktion:** „Gib mir eine Sidequest" – danach Karte, Start,
-  Abschluss/Abbruch. Eingeklappte Filter (Zeit-Modus, Minuten, Budget, Ort).
+  Abschluss/Abbruch. Filter als Bottom-Sheet mit **Live-Trefferzahl**
+  (kumulative Zeitobergrenze statt strikter Modi; optional „Nur diese
+  Größenordnung").
+- **App-Shell:** Kopfzeile mit Marke + Level-Chip, fixe Boden-Navigation
+  (Entdecken · Verlauf · Erfolge · Einstellungen), Dark Mode über
+  `prefers-color-scheme`, dezentes Höhenlinien-Muster.
 - **Auswahl-Engine** mit Tageszeit-Fenstern (Europe/Berlin), Sperrfristen
   (erledigt 30 Tage, übersprungen/abgebrochen 24 h), Themen-Balance und
   Wettergewichtung (Regen ≥ 60 % halbiert das Gewicht draußen-Karten).
@@ -19,16 +24,18 @@ Kernpfad. Single-User, Zugriff über Tailscale.
   wenn das Ereignis in 30–60 Minuten liegt und in die Dauer passt.
 - **Wetter-Cache:** separater Worker holt Open-Meteo-Daten alle 30 Minuten;
   die Ziehung selbst macht **keine** Netzwerk-Calls und funktioniert auch
-  ohne Wetter vollständig.
+  ohne Wetter vollständig. Die Startseite zeigt eine Kontextzeile
+  (Ort, Temperatur, Regenrisiko, Sonnenzeiten) – nur bei frischem Cache.
 - **Fortschritt:** XP aus dem Quest-Snapshot, Level nach
   `1 + floor(Gesamt-XP / 100)`, sechs Erfolge.
 - **CSV-Vertrag:** Export/Import des kompletten Katalogs mit Vorschau,
   Validierung und transaktionalem Upsert (Semikolon, UTF-8/BOM, exakte
   Kopfzeile). Details in [docs/CSV-IMPORT.md](docs/CSV-IMPORT.md).
-- **PWA-Grundlagen:** Webmanifest, Icons, Homescreen-tauglich; Systemfontschrift,
-  warmweiß/Anthrazit/Dunkelgrün, maximal 560 px Inhaltsbreite.
+- **PWA-Grundlagen:** Webmanifest, Kompassnadel-Icons, Homescreen-tauglich;
+  Systemfontschrift, warmweiß/Anthrazit/Dunkelgrün, maximal 560 px
+  Inhaltsbreite.
 - **Ohne JavaScript nutzbar:** alle Aktionen sind Formulare; JS ergänzt nur
-  flüssiges Absenden und Fehlermeldungen.
+  flüssiges Absenden, Live-Zählung und Fehlermeldungen.
 
 ## Schnellstart (lokal, Entwicklung)
 
@@ -37,7 +44,7 @@ Voraussetzung: Python 3.12+ (getestet mit 3.14), kein Docker nötig.
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt -r requirements-dev.txt
-.venv\Scripts\python -m pytest tests\ -q     # 153 Tests
+.venv\Scripts\python -m pytest tests\ -q     # 187 Tests
 .venv\Scripts\python wsgi.py                  # http://127.0.0.1:8080
 ```
 
@@ -94,9 +101,14 @@ Nutzerposition (nur die grobe Referenzregion).
 
 ## Annahmen (bewusste Entscheidungen)
 
-- **Drei Zeit-Modi statt vier Questtypen:** Kurz (1–120), Abenteuer
-  (121–240), Tagesausflug (241–720) Minuten – abgeleitet aus `minuten`;
-  > 720 min wird nie angeboten (nur Altimport).
+- **Kumulative Zeitobergrenze statt strikter Modi (V0.1.1):** Standard ist
+  „Quests bis X Minuten" (Presets 30/60/120/240/720, Default 120) – bei
+  4 Stunden passen auch 30-Minuten-Quests. Optional „Nur diese
+  Größenordnung" reproduziert die alten strikten Bänder (Kurz 1–120,
+  Abenteuer 121–240, Tagesausflug 241–720) exakt; > 720 min wird nie
+  angeboten (nur Altimport). Alte Filter werden migrationstreu übersetzt
+  (Meta-Flag `settings_version`). Abweichung vom Pflichtenheft L7,
+  siehe CHANGELOG.
 - **„solo" = Single-User ohne Gruppen-UI:** keine Konten, keine Teilen-
   Funktion; die Pilotquote (`first_start_ordinal` je Sitzung) wird in der
   Verwaltung mitgeführt.
@@ -157,7 +169,7 @@ app/
   cli.py           Flask-CLI: weather-fetch, weather-worker
   templates/       Server-gerenderte Seiten (Jinja2)
   static/          style.css, app.js, manifest, Icons
-tests/             pytest-Suite (153 Tests)
+tests/             pytest-Suite (187 Tests)
 tools/make_icons.py PNG-Icon-Generator (reines Python)
 deploy/           LXC-Installation: systemd-Units, Timer, install-lxc.sh
 quests.csv         Seed-Katalog (36 Quests)
