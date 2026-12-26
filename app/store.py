@@ -17,6 +17,12 @@ from .timeutil import SESSION_IDLE, parse_utc, utc_now_iso
 VALID_MODES = ("kurz", "abenteuer", "tagesausflug")
 VALID_ORTS = ("egal", "drinnen", "draussen")
 
+# V0.1.1 – Filtermodell: kumulative Zeitobergrenze statt strikter Modi.
+# Einmalige Migration alter Datenbanken (Meta-Flag ``settings_version``).
+SETTINGS_VERSION = 2
+MODE_CEILINGS = {"kurz": 120, "abenteuer": 240, "tagesausflug": 720}
+DEFAULT_CEILING = 120  # Pflichtenheft-L7-Standard: „Zeit bis 120 Minuten"
+
 SNAPSHOT_FIELDS = ("id", "titel", "auftrag", "thema", "minuten", "euro", "ort", "zeit")
 
 
@@ -307,6 +313,14 @@ def unlock_achievement(conn: sqlite3.Connection, code: str, run_id: str, now: da
 # ---------------------------------------------------------------------------
 
 def get_settings(conn: sqlite3.Connection) -> dict:
+    """Aktuelle Filter – immer im neuen Modell (V0.1.1).
+
+    Löst bei altem Bestand einmalig die Migration aus (idempotent).
+    ``max_minutes`` ist die kumulative Obergrenze (Standard 120),
+    ``exclusive`` die optionale Größenausschluss-Regel („Nur diese
+    Größenordnung"), ``mode`` describes nur bei ``exclusive`` das Band.
+    """
+    migrate_settings(conn)
     rows = conn.execute("SELECT key, value FROM settings").fetchall()
     raw = {row["key"]: row["value"] for row in rows}
 
@@ -314,12 +328,102 @@ def get_settings(conn: sqlite3.Connection) -> dict:
         value = raw.get(key, "")
         return int(value) if value not in ("", None) else None
 
+    ceiling = optional_int("max_minutes")
     return {
         "mode": raw.get("mode", "kurz"),
-        "max_minutes": optional_int("max_minutes"),
+        "max_minutes": DEFAULT_CEILING if ceiling is None else ceiling,
         "budget": optional_int("budget"),
         "ort": raw.get("ort", "egal"),
+        "exclusive": raw.get("exclusive", "0") in ("1", "true"),
     }
+
+
+def migrate_settings(conn: sqlite3.Connection) -> bool:
+    """Einmalig: altes Zeit-Modell (V0.1) -> kumulative Obergrenzen (V0.1.1).
+
+    Verhaltenstreue Abbildung –gespeicherte Filter behalten ihr bisheriges
+    Suchverhalten:
+    - ``kurz``         -> Obergrenze (alt max_minutes oder 120), exclusive=0
+      (1–120 ist unter kumulativer und Band-Semantik identisch),
+    - ``abenteuer``    -> Obergrenze (alt max_minutes oder 240), exclusive=1,
+    - ``tagesausflug`` -> Obergrenze (alt max_minutes oder 720), exclusive=1.
+    """
+    if db.get_meta(conn, "settings_version") == str(SETTINGS_VERSION):
+        return False
+    rows = {
+        row["key"]: row["value"]
+        for row in conn.execute("SELECT key, value FROM settings").fetchall()
+    }
+    mode = rows.get("mode", "kurz")
+    if mode not in VALID_MODES:
+        mode = "kurz"
+    raw_max = (rows.get("max_minutes") or "").strip()
+    ceiling = int(raw_max) if raw_max.isdigit() else MODE_CEILINGS[mode]
+    exclusive = "1" if mode in ("abenteuer", "tagesausflug") else "0"
+    with conn:
+        for key, value in (
+            ("mode", mode),
+            ("max_minutes", str(ceiling)),
+            ("exclusive", exclusive),
+        ):
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
+        db.set_meta(conn, "settings_version", str(SETTINGS_VERSION))
+    return True
+
+
+def normalize_filter_fields(fields: dict) -> dict:
+    """Validiert und normalisiert Filterfelder (rein, ohne zu speichern).
+
+    Akzeptiert das neue Modell (``max_minutes``, ``budget``, ``ort``,
+    ``exclusive``) sowie Legacy-``mode``-POSTs alter Tabs/Clients: ``mode``
+    wird migrationstreu in Obergrenze + exclusive übersetzt. Leerer String
+    := nicht gesetzt. Raises ValueError bei ungültigen Werten.
+    """
+    allowed = {"mode", "max_minutes", "budget", "ort", "exclusive"}
+    normalized: dict[str, str] = {}
+    for key, value in fields.items():
+        if key not in allowed:
+            raise ValueError(f"Unbekannte Einstellung: {key}")
+        if key == "ort":
+            if value not in VALID_ORTS:
+                raise ValueError("Ungültiger Ort.")
+            normalized[key] = value
+        elif key == "exclusive":
+            text = str(value).strip().lower()
+            if text in ("", "0", "false", "off", "nein"):
+                normalized[key] = "0"
+            elif text in ("1", "true", "on", "ja"):
+                normalized[key] = "1"
+            else:
+                raise ValueError("Ungültiger Wert für exclusive.")
+        elif key == "mode":
+            if value not in VALID_MODES:
+                raise ValueError("Ungültiger Zeit-Modus.")
+            normalized[key] = value
+        elif key in ("max_minutes", "budget"):
+            if value in ("", None):
+                normalized[key] = ""
+            else:
+                try:
+                    number = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError(f"Ungültiger Wert für {key} (ganzzahlig).") from None
+                upper = 720 if key == "max_minutes" else 999
+                if not (0 <= number <= upper):
+                    raise ValueError(f"Ungültiger Wert für {key} (0–{upper}).")
+                normalized[key] = str(number)
+
+    # Legacy-Modus -> kumulative Obergrenze + Größenausschluss (verhaltenstreu)
+    if "mode" in normalized:
+        mode = normalized["mode"]
+        if normalized.get("max_minutes", "") == "":
+            normalized["max_minutes"] = str(MODE_CEILINGS[mode])
+        normalized["exclusive"] = "1" if mode in ("abenteuer", "tagesausflug") else "0"
+    return normalized
 
 
 def update_settings(conn: sqlite3.Connection, fields: dict) -> dict:
@@ -328,28 +432,9 @@ def update_settings(conn: sqlite3.Connection, fields: dict) -> dict:
     Erst vollständige Validierung, dann Schreiben – bei einem ungültigen Wert
     wird nichts geschrieben (Alles-oder-nichts pro Anfrage).
     """
-    allowed = {"mode", "max_minutes", "budget", "ort"}
-    normalized: dict[str, str] = {}
-    for key, value in fields.items():
-        if key not in allowed:
-            raise ValueError(f"Unbekannte Einstellung: {key}")
-        if key == "mode":
-            if value not in VALID_MODES:
-                raise ValueError("Ungültiger Zeit-Modus.")
-            normalized[key] = value
-        elif key == "ort":
-            if value not in VALID_ORTS:
-                raise ValueError("Ungültiger Ort.")
-            normalized[key] = value
-        elif key in ("max_minutes", "budget"):
-            if value in ("", None):
-                normalized[key] = ""
-            else:
-                number = int(value)
-                upper = 720 if key == "max_minutes" else 999
-                if not (0 <= number <= upper):
-                    raise ValueError(f"Ungültiger Wert für {key} (0–{upper}).")
-                normalized[key] = str(number)
+    normalized = normalize_filter_fields(fields)
+    if not normalized:
+        raise ValueError("Keine Filteränderung übergeben.")
 
     with conn:
         for key, value in normalized.items():
@@ -362,13 +447,17 @@ def update_settings(conn: sqlite3.Connection, fields: dict) -> dict:
 
 
 def reset_mode_time(conn: sqlite3.Connection) -> None:
-    """Nach Abschluss/Abbruch: Modus und Zeit zurücksetzen (Pflichtenheft L7)."""
+    """Nach Abschluss/Abbruch: Zeitfilter auf den Standard zurücksetzen
+    (kumulative Obergrenze 120 Minuten, ohne Größenausschluss).
+
+    Budget und Ort bleiben erhalten (Pflichtenheft L7).
+    """
+    conn.execute("UPDATE settings SET value = 'kurz' WHERE key = 'mode'")
     conn.execute(
-        "UPDATE settings SET value = 'kurz' WHERE key = 'mode'"
+        "UPDATE settings SET value = ? WHERE key = 'max_minutes'",
+        (str(DEFAULT_CEILING),),
     )
-    conn.execute(
-        "UPDATE settings SET value = '' WHERE key = 'max_minutes'"
-    )
+    conn.execute("UPDATE settings SET value = '0' WHERE key = 'exclusive'")
 
 
 # ---------------------------------------------------------------------------

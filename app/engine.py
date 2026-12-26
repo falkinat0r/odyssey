@@ -4,12 +4,14 @@ Die Auswahl ist eine pure Funktion – keine IO, keine Globale. Uhrzeit und
 Zufallsquelle werden injiziert, damit Tests reproduzierbar bleiben
 (Abnahmeptest 2 und 9 hängen direkt hieran).
 
-Regeln (Pflichtenheft „Auswahl und Zustand"):
+Regeln (Pflichtenheft „Auswahl und Zustand", aktualisiert in V0.1.1):
 - Nur aktive, sichtbare (nicht ausgeblendete) Treffer; die aktuelle Karte
   wird ausgeschlossen.
-- Genau ein Zeit-Modus: Kurz 1–120, Abenteuer 121–240, Tagesausflug
-  241–720 Minuten; > 720 wird nie angeboten. Optional eine weitere
-  Obergrenze innerhalb des Modus (inklusiv).
+- Zeit: kumulative Obergrenze (Standard bis 120 Minuten; bei 4 Stunden
+  passen auch 30/60/120-Minuten-Quests). Optional „Nur diese Größenordnung"
+  (exclusive): dann zählt nur das alte Modus-Band (Kurz 1–120, Abenteuer
+  121–240, Tagesausflug 241–720), begrenzt durch die Obergrenze.
+  > 720 wird nie angeboten.
 - Budget- und Ortsfilter: ganzzahlige Obergrenzen inklusive Gleichheit.
 - Tageszeit-Fenster in Europe/Berlin, Grenzen links inklusiv:
   tag [06:00, 17:00), abend [17:00, 23:00); nachts nur „egal"- und
@@ -31,12 +33,18 @@ from datetime import datetime, timedelta
 
 from .timeutil import BERLIN, COOLDOWN_DONE, COOLDOWN_SKIP, UTC
 
-# Zeit-Modi (Pflichtenheft L7), Grenzen inklusiv.
+# Zeit-Modi (Pflichtenheft L7), Grenzen inklusiv. Nur noch für die optionale
+# exclusive-Auswahl („Nur diese Größenordnung") und die Migration des alten
+# Modells maßgeblich; Standard ist die kumulative Obergrenze (V0.1.1).
 MODE_RANGES: dict[str, tuple[int, int]] = {
     "kurz": (1, 120),
     "abenteuer": (121, 240),
     "tagesausflug": (241, 720),
 }
+
+# Kumulative Zeitobergrenzen (V0.1.1): Obergrenzen schließen sich ausnahmslos
+# ein (bei 240 Min passen auch 30-, 60- und 120-Minuten-Quests).
+OFFER_MINUTES_MAX = 720  # darüber wird nie angeboten (nur Altimport)
 
 # Tageszeit-Fenster, Grenzen links inklusiv.
 TAG_START_HOUR = 6
@@ -92,10 +100,19 @@ class QuestRow:
 
 @dataclass(frozen=True)
 class Filters:
-    mode: str = "kurz"
+    """Filter für eine Ziehung oder eine Trefferzählung.
+
+    V0.1.1: ``max_minutes`` ist eine kumulative Obergrenze (Standard aus dem
+    Store: 120). ``exclusive=True`` schaltet zusätzlich auf die alte, strikt
+    getrennte Modus-Auswahl („Nur diese Größenordnung"): dann zählt nur das
+    Band aus ``mode`` (begrenzt zusätzlich durch ``max_minutes``).
+    """
+
     max_minutes: int | None = None
     budget: int | None = None
     ort: str = "egal"
+    exclusive: bool = False
+    mode: str = "kurz"  # Band-Auswahl, nur bei exclusive=True ausgewertet
 
 
 @dataclass(frozen=True)
@@ -234,31 +251,49 @@ def _in_daylight(quest: QuestRow, weather: WeatherData | None, now_utc: datetime
     return inside, False
 
 
-def select_quest(
+def _duration_bounds(filters: Filters) -> tuple[int, int]:
+    """(Unter-, Obergrenze) für die Quest-Dauer unter dieser Filterkonfiguration.
+
+    - Standard (kumulativ, V0.1.1): 1 bis max_minutes (ohne Angabe bis 720).
+    - ``exclusive`` („Nur diese Größenordnung"): das Band aus ``mode``,
+      zusätzlich begrenzt durch max_minutes – entspricht exakt dem alten
+    Modus-Verhalten (Migrationssicherheit).
+    """
+    if filters.exclusive:
+        band_min, band_max = MODE_RANGES.get(filters.mode, MODE_RANGES["kurz"])
+        upper = band_max if filters.max_minutes is None else min(band_max, filters.max_minutes)
+        return band_min, upper
+    upper = OFFER_MINUTES_MAX if filters.max_minutes is None else min(OFFER_MINUTES_MAX, filters.max_minutes)
+    return 1, upper
+
+
+def _candidate_pool(
     quests: Sequence[QuestRow],
     *,
     now: datetime,
-    rng: random.Random,
     filters: Filters,
     decisions: Mapping[str, Decision] | None = None,
     weather: WeatherData | None = None,
     exclude_ids: frozenset[str] = frozenset(),
     ignore_cooldowns: bool = False,
-) -> EngineResult:
-    """Wählt genau eine Quest aus oder liefert Diagnosen für den leeren Pool."""
+) -> tuple[list[QuestRow], dict]:
+    """Stufen 1–7 der Auswahllogik – EINE Wahrheit für Ziehung und Zählung.
+
+    Gibt (Kandidaten, Diagnosen) zurück. Keine Zufallsauswahl, keine IO:
+    ``count_available`` nutzt dieselbe Stufe für die Live-Trefferzahl.
+    """
     decisions = decisions or {}
     now_utc = now.astimezone(UTC)
     now_local = now.astimezone(BERLIN)
     window = day_window(now_local)
-    mode_min, mode_max = MODE_RANGES.get(filters.mode, MODE_RANGES["kurz"])
-    upper = mode_max if filters.max_minutes is None else min(mode_max, filters.max_minutes)
+    lower, upper = _duration_bounds(filters)
 
     # --- Stufen 1–4: Basis, Dauer, Budget, Ort -------------------------------
     stage_pre_zeit: list[QuestRow] = []
     for quest in quests:
         if quest.id in exclude_ids:
             continue
-        if not (mode_min <= quest.minuten <= upper):
+        if not (lower <= quest.minuten <= upper):
             continue
         if filters.budget is not None and quest.euro > filters.budget:
             continue
@@ -305,13 +340,80 @@ def select_quest(
                 available.append(quest)
         candidates = available
 
+    diagnostics = {
+        "pre_cooldown_count": pre_cooldown_count,
+        "next_free": next_free,
+        "special_excluded": special_excluded,
+        "daylight_note": daylight_note,
+        "blocked_by": blocked_by,
+        "stage_pre_zeit": stage_pre_zeit,
+    }
+    return candidates, diagnostics
+
+
+def count_available(
+    quests: Sequence[QuestRow],
+    *,
+    now: datetime,
+    filters: Filters,
+    decisions: Mapping[str, Decision] | None = None,
+    weather: WeatherData | None = None,
+    exclude_ids: frozenset[str] = frozenset(),
+    ignore_cooldowns: bool = False,
+) -> int:
+    """Anzahl gerade verfügbarer Quests – reine Zählung, keine Auswahl.
+
+    Nutzt dieselbe Auswahllogik wie ``select_quest`` (Stufen 1–7): aktive,
+    nicht ausgeblendete Quests (im Aufrufer sichergestellt), Dauer, Budget,
+    Ort, Tageszeit-/Sonnenfenster, Tageslicht und Sperrfristen. Erzeugt
+    keine Runs, keine Historie, keinen Zufallsverbrauch.
+    """
+    candidates, _ = _candidate_pool(
+        quests,
+        now=now,
+        filters=filters,
+        decisions=decisions,
+        weather=weather,
+        exclude_ids=exclude_ids,
+        ignore_cooldowns=ignore_cooldowns,
+    )
+    return len(candidates)
+
+
+def select_quest(
+    quests: Sequence[QuestRow],
+    *,
+    now: datetime,
+    rng: random.Random,
+    filters: Filters,
+    decisions: Mapping[str, Decision] | None = None,
+    weather: WeatherData | None = None,
+    exclude_ids: frozenset[str] = frozenset(),
+    ignore_cooldowns: bool = False,
+) -> EngineResult:
+    """Wählt genau eine Quest aus oder liefert Diagnosen für den leeren Pool."""
+    now_utc = now.astimezone(UTC)
+    candidates, diagnostics = _candidate_pool(
+        quests,
+        now=now,
+        filters=filters,
+        decisions=decisions,
+        weather=weather,
+        exclude_ids=exclude_ids,
+        ignore_cooldowns=ignore_cooldowns,
+    )
+
     # --- Diagnose bei leerem Pool -------------------------------------------
     if not candidates:
+        blocked_by: set[str] = diagnostics["blocked_by"]
+        pre_cooldown_count: int = diagnostics["pre_cooldown_count"]
+        next_free: datetime | None = diagnostics["next_free"]
+        stage_pre_zeit: list[QuestRow] = diagnostics["stage_pre_zeit"]
         if pre_cooldown_count and next_free is not None:
             blocked = ("cooldown",)
         elif not stage_pre_zeit:
             blocked = ("filter",)
-        elif special_excluded and not (blocked_by - {"sun"}):
+        elif diagnostics["special_excluded"] and not (blocked_by - {"sun"}):
             blocked = ("sun",)
         elif "daylight" in blocked_by:
             blocked = ("daylight",)
@@ -320,11 +422,11 @@ def select_quest(
         return EngineResult(
             quest=None,
             weather_note="Wetter nicht verfügbar" if (weather is None or not weather.fresh) else None,
-            daylight_note=daylight_note,
+            daylight_note=diagnostics["daylight_note"],
             pre_cooldown_count=pre_cooldown_count,
             next_free=next_free,
             blocked_by=blocked,
-            special_excluded=special_excluded,
+            special_excluded=diagnostics["special_excluded"],
         )
 
     # --- Wettergewichte (nur draußen-Karten) --------------------------------
@@ -372,11 +474,11 @@ def select_quest(
         weight=chosen_weights[chosen.id],
         start_temp=start_temp,
         max_precip=max_precip,
-        daylight_note=daylight_note,
+        daylight_note=diagnostics["daylight_note"],
         weather_note=weather_note,
         sun_event=sun_event,
-        pre_cooldown_count=pre_cooldown_count,
-        next_free=next_free,
+        pre_cooldown_count=diagnostics["pre_cooldown_count"],
+        next_free=diagnostics["next_free"],
         blocked_by=(),
         special_excluded=False,
     )

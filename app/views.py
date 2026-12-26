@@ -65,16 +65,21 @@ def csrf_token() -> str:
 
 
 def filters_label(filters: dict) -> str:
-    parts = [_MODE_LABELS.get(filters.get("mode", "kurz"), "Kurz")]
+    """Deutsche Kurzbeschreibung der aktiven Filter (Neues-Modell ab V0.1.1)."""
+    parts: list[str] = []
+    if filters.get("exclusive"):
+        parts.append(
+            "nur " + _MODE_LABELS.get(filters.get("mode", "kurz"), "Kurz").lower()
+        )
     if filters.get("max_minutes"):
-        parts.append(f"max. {filters['max_minutes']} Min")
+        parts.append(f"bis {filters['max_minutes']} Min")
     if filters.get("budget") is not None:
         parts.append(f"bis {filters['budget']} €")
     if filters.get("ort") == "drinnen":
         parts.append("drinnen")
     elif filters.get("ort") == "draussen":
         parts.append("draußen")
-    return ", ".join(parts)
+    return ", ".join(parts) if parts else "keine Filter"
 
 
 def _request_payload() -> dict:
@@ -177,13 +182,45 @@ def _run_view(run: sqlite3.Row) -> dict:
     }
 
 
-def _build_empty_pool(result: engine.EngineResult) -> dict:
+# Einmalige „Lockererungen“ für den leeren Pool (V0.1.1): gelöst NUR für
+# diese eine Ziehung, niemals dauerhaft gespeichert (Pflichtenheft: Filter
+# werden nie ohne explizite Nutzeraktion gelockert).
+RELAX_LABELS = {
+    "zeit": "Länger ziehen: bis 720 Minuten erlauben",
+    "budget": "Ohne Budgetgrenze ziehen",
+    "drinnen": "Nur Drinnen-Karten ziehen",
+    "draussen": "Nur Draußen-Karten ziehen",
+}
+RELAX_KEYS = frozenset(RELAX_LABELS) | {"pausen"}
+
+
+def _relax_options(filters: dict, blocked: set[str]) -> list[dict]:
+    """Welche einmaligen Lockerungen ergeben aktuell einen Sinn?
+
+    Nur Optionen, die die aktiven Filter wirklich erweitern; nach einer
+    erfolglosen Lockererung fehlen die bereits probierten von selbst aus.
+    """
+    options: list[dict] = []
+    if not filters.get("exclusive") and (filters.get("max_minutes") or 0) < 720:
+        options.append({"key": "zeit", "label": RELAX_LABELS["zeit"]})
+    if filters.get("budget") is not None:
+        options.append({"key": "budget", "label": RELAX_LABELS["budget"]})
+    if filters.get("ort") != "drinnen":
+        options.append({"key": "drinnen", "label": RELAX_LABELS["drinnen"]})
+    if filters.get("ort") != "draussen":
+        options.append({"key": "draussen", "label": RELAX_LABELS["draussen"]})
+    if "cooldown" in blocked:
+        options.append({"key": "pausen", "label": "Sperrfristen ignorieren"})
+    return options
+
+
+def _build_empty_pool(result: engine.EngineResult, filters: dict) -> dict:
     blocked = set(result.blocked_by)
     parts: list[str] = []
     if "cooldown" in blocked:
         parts.append("Mindestens eine passende Quest ist noch gesperrt.")
     if "filter" in blocked:
-        parts.append("Keine Quest passt zu Zeit-Modus, Zeit, Budget oder Ort.")
+        parts.append("Keine Quest passt zu Zeit, Budget oder Ort.")
     if "sun" in blocked:
         parts.append("Sonnenaufgangs- und Sonnenuntergangs-Karten gibt es nur kurz vor ihrem Ereignis – gerade passt keins.")
     if "daylight" in blocked:
@@ -197,6 +234,7 @@ def _build_empty_pool(result: engine.EngineResult) -> dict:
         "next_free": fmt_datetime_local(result.next_free.isoformat()) if result.next_free else None,
         "ignore_allowed": "cooldown" in blocked,
         "special_excluded": result.special_excluded,
+        "relax_options": _relax_options(filters, blocked),
     }
 
 
@@ -204,11 +242,21 @@ def build_state(conn: sqlite3.Connection, consume_flash: bool = False) -> dict:
     open_run = store.get_open_run(conn)
     filters = store.get_settings(conn)
     progress = gamification.level_info(store.total_xp(conn))
+    # Live-Trefferzahl mit DENSELBEN Filtern wie die Ziehung (eine Quelle:
+    # engine.count_available). Rein lesend, keine Nebeneffekte.
+    available_count = engine.count_available(
+        _active_quests(conn),
+        now=utc_now(),
+        filters=engine.Filters(**filters),
+        decisions=_decisions(conn),
+        weather=weather.build_weather_data(conn, get_config()),
+    )
     state: dict = {
         "view": "idle",
         "run": None,
         "filters": filters,
         "progress": progress,
+        "available_count": available_count,
         "empty_pool": None,
         "confirmation": None,
         "message": None,
@@ -298,6 +346,50 @@ def state_route():
     return jsonify(build_state(conn, consume_flash=False))
 
 
+@bp.post("/filter-count")
+def filter_count():
+    """Live-Trefferzahl zu (geändernten) Filtern – rein lesend.
+
+    Nutzt dieselbe Auswahllogik wie ``/draw`` (engine.count_available),
+    erzeugt aber keinen Run, keine Historie und keinen Zufallsverbrauch.
+    Ohne Filterangaben zählt die Route mit den aktuell gespeicherten
+    Filtern; sonst mit den übergebenen Werten (Validierung wie /settings).
+    """
+    _require_csrf()
+    conn = get_db()
+    payload_in = _request_payload()
+    field_names = ("mode", "max_minutes", "budget", "ort", "exclusive")
+    fields = {key: payload_in[key] for key in field_names if key in payload_in}
+    try:
+        # Validierung ohne Speichern (inkl. Legacy-Mode-Übersetzung).
+        normalized = store.normalize_filter_fields(fields)
+    except ValueError as exc:
+        return jsonify({"error": {"code": "invalid_settings", "message": str(exc)}}), 400
+    base = store.get_settings(conn)
+    settings = {**base, **normalized}
+
+    def _as_int(value):
+        return int(value) if value not in ("", None) else None
+
+    settings["max_minutes"] = _as_int(settings.get("max_minutes"))
+    settings["budget"] = _as_int(settings.get("budget"))
+    settings["exclusive"] = str(settings.get("exclusive", "0")) in ("1", "true")
+    count = engine.count_available(
+        _active_quests(conn),
+        now=utc_now(),
+        filters=engine.Filters(
+            mode=settings["mode"],
+            max_minutes=settings["max_minutes"],
+            budget=settings["budget"],
+            ort=settings["ort"],
+            exclusive=settings["exclusive"],
+        ),
+        decisions=_decisions(conn),
+        weather=weather.build_weather_data(conn, get_config()),
+    )
+    return jsonify({"count": count, "filters": settings})
+
+
 # ---------------------------------------------------------------------------
 # Ziehen / Karten-Aktionen
 # ---------------------------------------------------------------------------
@@ -325,6 +417,31 @@ def draw():
 
     payload_in = _request_payload()
     ignore_cooldowns = bool(payload_in.get("ignore_cooldowns"))
+    relax = str(payload_in.get("relax") or "").strip().lower()
+    if relax and relax not in RELAX_KEYS:
+        abort(400, description="Unbekannter Lockerungs-Parameter.")
+
+    settings = store.get_settings(conn)
+    filters_dict = dict(settings)
+    if relax:
+        # Einmalige Lockerung NUR für diese Ziehung – die gespeicherten
+        # Filter bleiben unangetastet (keine stille Dauer-Änderung).
+        if relax == "zeit":
+            filters_dict["max_minutes"] = 720
+            filters_dict["exclusive"] = False
+        elif relax == "budget":
+            filters_dict["budget"] = None
+        elif relax in ("drinnen", "draussen"):
+            filters_dict["ort"] = relax
+        elif relax == "pausen":
+            ignore_cooldowns = True
+    filters = engine.Filters(
+        mode=filters_dict["mode"],
+        max_minutes=filters_dict["max_minutes"],
+        budget=filters_dict["budget"],
+        ort=filters_dict["ort"],
+        exclusive=filters_dict["exclusive"],
+    )
 
     if open_run is not None:
         session_row = conn.execute(
@@ -338,7 +455,7 @@ def draw():
         _active_quests(conn),
         now=now,
         rng=random.Random(),
-        filters=engine.Filters(**store.get_settings(conn)),
+        filters=filters,
         decisions=_decisions(conn),
         weather=weather.build_weather_data(conn, get_config()),
         exclude_ids=exclude_ids,
@@ -346,7 +463,7 @@ def draw():
     )
 
     if result.quest is None:
-        empty_pool = _build_empty_pool(result)
+        empty_pool = _build_empty_pool(result, filters_dict)
         state = build_state(conn)
         if open_run is not None:
             # „Erfolgloses Neuziehen lässt sie bestehen."
@@ -527,7 +644,8 @@ def update_settings():
         return _respond(replay)
 
     payload_in = _request_payload()
-    fields = {key: payload_in[key] for key in ("mode", "max_minutes", "budget", "ort") if key in payload_in}
+    field_names = ("mode", "max_minutes", "budget", "ort", "exclusive")
+    fields = {key: payload_in[key] for key in field_names if key in payload_in}
     if not fields:
         abort(400, description="Keine Filteränderung übergeben.")
     try:

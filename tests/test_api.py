@@ -601,7 +601,195 @@ def test_nach_abschluss_werden_modus_und_zeit_zurueckgesetzt(empty_catalog, clie
     post_json(client, f"/runs/{run_id}/start", token)
     post_json(client, f"/runs/{run_id}/done", token)
     settings = store.get_settings(db_conn)
+    # V0.1.1-Reset: kumulative Obergrenze auf Standard 120, kein Größenausschluss
     assert settings["mode"] == "kurz"
-    assert settings["max_minutes"] is None
-    # Budget bleibt erhalten (nur Modus und Zeit werden zurückgesetzt)
+    assert settings["max_minutes"] == 120
+    assert settings["exclusive"] is False
+    # Budget bleibt erhalten (nur Zeit-Filter werden zurückgesetzt)
     assert settings["budget"] == 10
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 P1: Filtermodell – kumulative Obergrenze + Migration
+# ---------------------------------------------------------------------------
+
+def test_migration_altes_filtermodell_ist_verhaltenstreu(empty_catalog, client, db_conn):
+    """Alte DB (Modus ohne exclusive) wird verhaltenstreu migriert:
+    Abenteuer/Tagesausflug bleiben als Bänder erhalten (exclusive),
+    Kurz wird zur kumulativen Obergrenze."""
+    token = csrf_from_page(client)  # stellt sicher, dass Schema/Seed existieren
+    with db_conn:
+        db_conn.execute("DELETE FROM settings")
+        for key, value in (
+            ("mode", "abenteuer"),
+            ("max_minutes", "200"),
+            ("budget", "10"),
+            ("ort", "drinnen"),
+        ):
+            db_conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?)", (key, value)
+            )
+        db_conn.execute("DELETE FROM meta WHERE key = 'settings_version'")
+
+    settings = store.get_settings(db_conn)
+    assert settings["mode"] == "abenteuer"
+    assert settings["max_minutes"] == 200
+    assert settings["exclusive"] is True
+    assert settings["budget"] == 10
+    assert settings["ort"] == "drinnen"
+    # Meta-Flag gesetzt -> Migration ist idempotent
+    assert dbmod.get_meta(db_conn, "settings_version") == str(store.SETTINGS_VERSION)
+    settings2 = store.get_settings(db_conn)
+    assert settings2 == settings
+
+
+def test_migration_kurz_ohne_alt_wert_ergibt_standard_120(empty_catalog, client, db_conn):
+    token = csrf_from_page(client)
+    with db_conn:
+        db_conn.execute("DELETE FROM settings")
+        db_conn.execute("INSERT INTO settings(key, value) VALUES ('mode', 'kurz')")
+        db_conn.execute("DELETE FROM meta WHERE key = 'settings_version'")
+    settings = store.get_settings(db_conn)
+    assert settings["mode"] == "kurz"
+    assert settings["max_minutes"] == 120  # Standard laut Pflichtenheft L7
+    assert settings["exclusive"] is False
+
+
+def test_legacy_mode_post_ergaenzt_obergrenze_und_exclusive(empty_catalog, client, db_conn):
+    """Ein POST mit altem ``mode``-Feld (ohne max_minutes) verhält sich exakt
+    wie das alte strikte Band: Mode + passende Obergrenze + exclusive."""
+    token = csrf_from_page(client)
+    resp = post_json(client, "/settings", token, mode="abenteuer")
+    assert resp.status_code == 200
+    settings = resp.get_json()["settings"]
+    assert settings["mode"] == "abenteuer"
+    assert settings["max_minutes"] == 240
+    assert settings["exclusive"] is True
+
+
+def test_legacy_mode_post_mit_eigener_obergrenze_behaelt_diese(empty_catalog, client, db_conn):
+    token = csrf_from_page(client)
+    resp = post_json(client, "/settings", token, mode="abenteuer", max_minutes="200")
+    settings = resp.get_json()["settings"]
+    assert settings["max_minutes"] == 200
+    assert settings["exclusive"] is True
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 P1: /filter-count – Live-Trefferzahl ohne Nebeneffekte
+# ---------------------------------------------------------------------------
+
+def test_filter_count_mit_gespeicherten_filtern(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t30", minuten=30)
+    insert_quest(db_conn, quest_id="t150", minuten=150, thema="B")
+    token = csrf_from_page(client)
+    resp = post_json(client, "/filter-count", token)
+    assert resp.status_code == 200
+    data = resp.get_json()
+    # Standard: kumulative Obergrenze 120 -> nur t30 passt
+    assert data["count"] == 1
+    assert data["filters"]["max_minutes"] == 120
+
+
+def test_filter_count_mit_uebergebenen_filtern(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t30", minuten=30)
+    insert_quest(db_conn, quest_id="t150", minuten=150, thema="B")
+    token = csrf_from_page(client)
+    assert post_json(client, "/filter-count", token, max_minutes="200").get_json()["count"] == 2
+    assert post_json(client, "/filter-count", token, ort="draussen").get_json()["count"] == 0
+    # Legacy-Mode: Band 121–240 -> nur t150
+    assert post_json(client, "/filter-count", token, mode="abenteuer").get_json()["count"] == 1
+
+
+def test_filter_count_ohne_csrf_403(empty_catalog, client, db_conn):
+    resp = client.post(
+        "/filter-count",
+        json={"action_id": uuid.uuid4().hex},
+        headers={"X-Requested-With": "fetch", "Accept": "application/json"},
+    )
+    assert resp.status_code == 403
+
+
+def test_filter_count_mit_ungueltigem_wert_400(empty_catalog, client, db_conn):
+    token = csrf_from_page(client)
+    resp = post_json(client, "/filter-count", token, max_minutes="abc")
+    assert resp.status_code == 400
+    assert resp.get_json()["error"]["code"] == "invalid_settings"
+
+
+def test_filter_count_hat_keine_nebeneffekte(empty_catalog, client, db_conn):
+    """Zählung erzeugt keinen Run, keine Historie, keinen Zufallsverbrauch."""
+    insert_quest(db_conn, quest_id="t30", minuten=30)
+    token = csrf_from_page(client)
+    for _ in range(3):
+        post_json(client, "/filter-count", token)
+    assert store.get_open_run(db_conn) is None
+    assert store.history_runs(db_conn) == []
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 P1: /draw relax – einmalige Lockerung im leeren Pool
+# ---------------------------------------------------------------------------
+
+def test_draw_relax_zeit_lockert_nur_diese_ziehung(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t150", minuten=150, thema="B")
+    token = csrf_from_page(client)
+    post_json(client, "/settings", token, max_minutes="30")
+
+    draw = post_json(client, "/draw", token).get_json()
+    assert draw["view"] == "empty"
+    keys = [opt["key"] for opt in draw["empty_pool"]["relax_options"]]
+    assert "zeit" in keys
+
+    relaxed = post_json(client, "/draw", token, relax="zeit").get_json()
+    assert relaxed["view"] == "offered"
+    assert relaxed["run"]["quest"]["id"] == "t150"
+    # Gespeicherte Filter bleiben unangetastet (keine stille Dauer-Änderung)
+    settings = store.get_settings(db_conn)
+    assert settings["max_minutes"] == 30
+
+
+def test_draw_relax_budget(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t5", minuten=30, euro=5)
+    token = csrf_from_page(client)
+    post_json(client, "/settings", token, budget="0")
+
+    draw = post_json(client, "/draw", token).get_json()
+    assert draw["view"] == "empty"
+    keys = [opt["key"] for opt in draw["empty_pool"]["relax_options"]]
+    assert "budget" in keys
+
+    relaxed = post_json(client, "/draw", token, relax="budget").get_json()
+    assert relaxed["run"]["quest"]["id"] == "t5"
+    assert store.get_settings(db_conn)["budget"] == 0
+
+
+def test_draw_relax_ort_wechselt_nur_fuer_diese_ziehung(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="innen", minuten=30, ort="drinnen")
+    token = csrf_from_page(client)
+    post_json(client, "/settings", token, ort="draussen")
+
+    draw = post_json(client, "/draw", token).get_json()
+    assert draw["view"] == "empty"
+    keys = [opt["key"] for opt in draw["empty_pool"]["relax_options"]]
+    assert "drinnen" in keys
+
+    relaxed = post_json(client, "/draw", token, relax="drinnen").get_json()
+    assert relaxed["run"]["quest"]["id"] == "innen"
+    assert store.get_settings(db_conn)["ort"] == "draussen"
+
+
+def test_draw_unbekannter_relax_wert_400(empty_catalog, client, db_conn):
+    token = csrf_from_page(client)
+    resp = post_json(client, "/draw", token, relax="alles")
+    assert resp.status_code == 400
+
+
+def test_state_liefert_live_trefferzahl(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t30", minuten=30)
+    insert_quest(db_conn, quest_id="t150", minuten=150, thema="B")
+    token = csrf_from_page(client)
+    state = client.get("/state").get_json()
+    # Standard-Filter (bis 120 Min): nur t30 verfügbar
+    assert state["available_count"] == 1
+    assert state["filters"]["max_minutes"] == 120

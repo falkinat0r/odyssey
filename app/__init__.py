@@ -45,7 +45,13 @@ def _wants_json() -> bool:
 
 
 def _init_storage(cfg: Config) -> None:
-    """Schema idempotent anlegen; Seed nur bei Erstinitialisierung."""
+    """Schema idempotent anlegen; Seed nur bei Erstinitialisierung.
+
+    Einmalige Filter-Migration (V0.1 -> V0.1.1) läuft hier außerhalb
+    laufender Request-Transaktionen (der lazy Fallback in store.get_settings
+    bleibt als Sicherheitsnetz für CLI-Pfade).
+    """
+    from . import store
     from .timeutil import utc_now
 
     conn = db.connect(cfg.db_path)
@@ -56,6 +62,7 @@ def _init_storage(cfg: Config) -> None:
         except csvio.ImportError_ as exc:
             # Ohne gültigen Seed ist die App nicht nutzbar – laut abbrechen.
             raise RuntimeError(f"Initialisierung fehlgeschlagen: {exc}") from exc
+        store.migrate_settings(conn)
         db.last_init_marker(conn)
     finally:
         conn.close()

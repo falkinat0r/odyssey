@@ -157,6 +157,7 @@ def test_tag_fenster_grenzen():
 
 # ---------------------------------------------------------------------------
 # Abnahmeptest 7: Modus-Grenzen 120/121, 240/241, 720/721
+# (V0.1.1: strikte Bänder nur noch mit „Nur diese Größenordnung“/exclusive)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
@@ -168,13 +169,77 @@ def test_tag_fenster_grenzen():
     ],
 )
 def test_modus_grenzen(minuten: int, modus: str):
+    """Exclusive-Modus („Nur diese Größenordnung“) erhält das alte Verhalten."""
     q = quest("t1", minuten)
-    result = engine.select_quest([q], now=berlin(2026, 6, 15, 10, 0), rng=random.Random(0), filters=engine.Filters(mode=modus))
+    result = engine.select_quest(
+        [q], now=berlin(2026, 6, 15, 10, 0), rng=random.Random(0),
+        filters=engine.Filters(mode=modus, exclusive=True),
+    )
     assert result.quest is not None
     # Im Nachbarmodus nicht offered
     other = "abenteuer" if modus == "kurz" else ("kurz" if modus == "abenteuer" else "abenteuer")
-    result_other = engine.select_quest([q], now=berlin(2026, 6, 15, 10, 0), rng=random.Random(0), filters=engine.Filters(mode=other))
+    result_other = engine.select_quest(
+        [q], now=berlin(2026, 6, 15, 10, 0), rng=random.Random(0),
+        filters=engine.Filters(mode=other, exclusive=True),
+    )
     assert result_other.quest is None
+
+
+def test_kumulative_obergrenze_schliesst_kuerzere_quests_ein():
+    """V0.1.1-Standard: Bei 240 Minuten passen auch 30-/60-/120-Min-Karten."""
+    q30 = quest("t30", 30)
+    q60 = quest("t60", 60)
+    q120 = quest("t120", 120)
+    q240 = quest("t240", 240)
+    q241 = quest("t241", 241)
+    now = berlin(2026, 6, 15, 10, 0)
+    for upper in (30, 60, 120, 240):
+        result = engine.select_quest(
+            [q30, q60, q120, q240, q241], now=now, rng=random.Random(0),
+            filters=engine.Filters(max_minutes=upper),
+        )
+        assert result.quest is not None
+        assert result.quest.minuten <= upper
+    # Oberste Grenze: 241 fällt heraus
+    result = engine.select_quest(
+        [q30, q241], now=now, rng=random.Random(0),
+        filters=engine.Filters(max_minutes=240),
+    )
+    assert result.quest.id == "t30"
+
+
+def test_exclusive_band_ist_durch_obergrenze_begrenzt():
+    """Exclusive + Obergrenze: Band ∩ ≤Obergrenze (Migrations-Semantik)."""
+    q130 = quest("t130", 130)
+    q250 = quest("t250", 250)
+    now = berlin(2026, 6, 15, 10, 0)
+    # Abenteuer-Band (121–240) mit Obergrenze 200: 130 passt, 241 nicht
+    result = engine.select_quest(
+        [q130, q250], now=now, rng=random.Random(0),
+        filters=engine.Filters(mode="abenteuer", max_minutes=200, exclusive=True),
+    )
+    assert result.quest.id == "t130"
+    result_empty = engine.select_quest(
+        [q250], now=now, rng=random.Random(0),
+        filters=engine.Filters(mode="abenteuer", max_minutes=200, exclusive=True),
+    )
+    assert result_empty.quest is None
+
+
+def test_count_available_nutzt_dieselbe_logik_wie_select_quest():
+    """Zählung und Ziehung teilen sich Stufen 1–7 (eine Wahrheit)."""
+    quests = [quest("t30", 30), quest("t60", 60), quest("t240", 240)]
+    now = berlin(2026, 6, 15, 10, 0)
+    assert engine.count_available(quests, now=now, filters=engine.Filters(max_minutes=120)) == 2
+    assert engine.count_available(quests, now=now, filters=engine.Filters(max_minutes=720)) == 3
+    assert engine.count_available(
+        quests, now=now, filters=engine.Filters(mode="abenteuer", exclusive=True)
+    ) == 1
+    assert engine.count_available(quests, now=now, filters=engine.Filters(budget=0, ort="drinnen")) == 3
+    assert engine.count_available(
+        quests, now=now, filters=engine.Filters(max_minutes=720),
+        exclude_ids=frozenset({"t30", "t60"}),
+    ) == 1
 
 
 def test_ueber_720_nie_im_angebot():
