@@ -99,26 +99,3 @@ ody27_097;Legendary · Aufwachen über 2.000 Metern;Plane eine Nacht im Schlernh
 ody27_098;Legendary · Vier Kilometer Luft;Prüfe bei Skydive Saulgau die aktuellen Bedingungen für einen Tandemsprung. Such zwei mögliche Termine, kläre die Voraussetzungen und speichere einen mit Gesamtpreis ohne Extras. Heute entscheidest du nur über die Anfrage.;Legendary;30;300;drinnen;egal;1
 ody27_099;Legendary · Über den Allgäuer Alpen;Such bei der Oase Flugschule einen Gleitschirm-Tandemflug im Allgäu. Prüfe Wetterregelung, Voraussetzungen und Zusatzkosten inklusive Bergbahn. Plane mit einem Ausweichtermin und frage bei passendem Budget an.;Legendary;30;250;drinnen;egal;1
 ody27_100;Legendary · Allein ans Gate;Such ab Stuttgart oder Memmingen einen Wochenendflug mit Hin- und Rückflug unter 80 Euro. Rechne Unterkunft, Transfers, Parken und Essen dazu. Speichere die beste Kombination bis 300 Euro. Bei keinem Treffer wechsle das Wochenende.;Legendary;30;300;drinnen;egal;1
-sq004;Öschingen in drei Farben;Geh eine Runde durchs Dorf. Fotografiere je ein Detail in Rostrot, Moosgrün und Himmelblau. Stell die drei Bilder nebeneinander.;Foto;30;0;draussen;tag;0
-sq005;Der letzte Kilometer;Lauf die letzte Ecke deines üblichen Heimwegs rückwärts in der Reihenfolge ab. Such ein Detail, an dem du sonst vorbeifährst.;Alb;20;0;draussen;tag;0
-sq006;Cover ohne Band;Geh vor die Tür und fotografiere einen Schatten im Quadrat. Denk dir einen Bandnamen und den Titel der ersten Platte aus.;Foto;15;0;draussen;tag;0
-sq007;Fünf Minuten Öschingen;Setz dich draußen hin und notiere fünf Geräusche in ihrer Reihenfolge. Welches würdest du als Intro für einen Heimatfilm nehmen?;Audio;10;0;draussen;egal;0
-sq008;Blaue Stunde;Such eine beleuchtete Straße und mach vom Gehweg aus zwei Bilder mit identischem Ausschnitt im Abstand von zehn Minuten. Wähle das bessere.;Foto;30;0;draussen;abend;0
-sq010;Rallye zu Fuß;Mach einen Spaziergang und zeichne fünf Abzweigungen als Roadbook mit Pfeilen und markanten Punkten. Finde damit den Rückweg.;Reise;45;0;draussen;tag;0
-sq011;Kaffee am Ortsrand;Pack Kaffee in eine Thermoskanne und lauf bis zum letzten Haus einer Straße. Trink ihn mit Blick zurück auf den Ort.;Alb;45;2;draussen;tag;0
-sq012;Ein Ort wie im Ausland;Such in Mössingen zu Fuß einen Bildausschnitt, der genauso gut in Südfrankreich liegen könnte. Gib ihm einen französischen Ortsnamen.;Foto;60;0;draussen;tag;0
-sq013;B-Seite;Zieh blind eine Platte aus dem Regal. Hör die B-Seite am Stück und kür einen Song für die nächste Autofahrt.;Audio;30;0;drinnen;egal;0
-sq015;Apollo auf Wanderschaft;Spiel denselben Song in zwei Räumen ab. Such in jedem Raum den Platz, an dem die Stimme am klarsten klingt.;Audio;15;0;drinnen;egal;0
-sq016;Küchenradio;Stell drei Songs für eine imaginäre Nachtsendung zusammen. Sprich zwischen zwei Titeln eine zehnsekündige Moderation ins Handy.;Audio;20;0;drinnen;abend;0
-sq018;Desert Rebels Spezialprüfung;Nimm eine Karte von Spanien und erfinde für eine Etappe eine Fotochallenge, die ohne Geld und im Stand lösbar ist.;Reise;15;0;drinnen;egal;0
-sq019;Armaturenbrett 1999;Zeichne das Cockpit deines Subaru aus dem Gedächtnis. Vergleiche es danach mit einem Foto und markiere den größten Irrtum.;Auto;15;0;drinnen;egal;0
-sq020;Die schlechteste Expedition;Zieh drei Gegenstände aus der Küchenschublade. Erfinde eine Panne am Pamir, bei der ausgerechnet diese drei Dinge die Helden wären.;Reise;10;0;drinnen;egal;0
-sq021;Orakel von Olympus;Lass ein lokales Sprachmodell aus den Namen atlas, poseidon und apollo eine griechische Tragödie in fünf Zeilen machen. Lies sie mit ernster Stimme vor.;Technik;15;0;drinnen;egal;0
-sq022;Das Geräusch des Rechenzentrums;Nimm zehn Sekunden Lüfterrauschen aus deinem Homelab auf. Gib der Aufnahme einen möglichst pompösen Namen für ein Ambient-Album.;Technik;5;0;drinnen;egal;0
-sq023;GTÖ auf Papier;Zeichne eine fiktive Karte von Öschingen mit drei Orten. Erfinde eine Mission, die im Freibad beginnt und bei der Feuerwehr endet.;Spiel;20;0;drinnen;egal;0
-sq024;Blindverkostung für einen;Bereite zwei unterschiedlich gewürzte Varianten desselben Brotaufstrichs zu. Dreh den Teller mit geschlossenen Augen und kür den Sieger.;Genuss;15;3;drinnen;egal;0
-sq027;Ein Gruß von unterwegs;Schick jemandem ein altes gemeinsames Reisefoto und dazu genau einen Satz, an den ihr euch beide erinnert. Mit dem Abschicken ist die Quest erledigt.;Kontakt;5;0;drinnen;egal;0
-sq028;Tauschgeschäft;Schick einem Freund einen wenig bekannten Song mit der Bitte um einen Gegentipp. Hör deinen eigenen Vorschlag noch einmal ganz an.;Kontakt;10;0;drinnen;egal;0
-sq029;Tonspur für den Alltag;Geh einmal um den Block und such drei Geräusche, die zusammen ein Schlagzeug ergeben könnten. Klopf den Rhythmus zu Hause nach.;Audio;20;0;draussen;egal;0
-sq030;Pilotfolge;Nimm eine 60-Sekunden-Sprachnachricht nur für dich auf. Erzähl vom heutigen Tag so, als wäre er die erste Etappe einer Rallye.;Spiel;5;0;drinnen;egal;0
-sq034;Tübingen als Filmkulisse;Fahr nach Tübingen und lauf vom Neckar in die Altstadt. Fotografiere fünf Schauplätze für einen fiktiven Krimi und erfinde beim Mittagessen die Auflösung.;Foto;300;25;draussen;tag;0
