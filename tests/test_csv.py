@@ -259,15 +259,18 @@ def test_ueber_720_minuten_ist_altimport_not_kein_fehler(db_conn):
 
 
 def test_import_laesst_hidden_und_fehlende_ids_unberuehrt(db_conn):
-    store.set_quest_hidden(db_conn, "sq003", True)
-    result = csvio.prepare_import(db_conn, csv_bytes(valid_line("sq003", titel="Neu")))
+    # IDs aus dem Seed-Katalog ableiten (katalog-agnostisch):
+    rows = seed_quest_rows()
+    ziel_id, andere_id = rows[0]["id"], rows[1]["id"]
+    store.set_quest_hidden(db_conn, ziel_id, True)
+    result = csvio.prepare_import(db_conn, csv_bytes(valid_line(ziel_id, titel="Neu")))
     now = datetime.now(UTC).replace(microsecond=0)
     csvio.confirm_import(db_conn, result["token"], now)
-    quest = store.get_quest(db_conn, "sq003")
+    quest = store.get_quest(db_conn, ziel_id)
     assert quest["hidden"] == 1  # hidden bleibt Nutzerzustand
     assert quest["titel"] == "Neu"
     # Nicht enthaltene IDs bleiben erhalten:
-    assert store.get_quest(db_conn, "sq004") is not None
+    assert store.get_quest(db_conn, andere_id) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +278,11 @@ def test_import_laesst_hidden_und_fehlende_ids_unberuehrt(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_export_enthält_alle_zeilen_ohne_hidden_spalte(db_conn):
-    store.set_quest_hidden(db_conn, "sq005", True)
-    store.set_quest_aktiv(db_conn, "sq006", False)
+    # IDs aus dem Seed-Katalog ableiten (katalog-agnostisch):
+    rows = seed_quest_rows()
+    verborgen_id, inaktiv_id = rows[0]["id"], rows[1]["id"]
+    store.set_quest_hidden(db_conn, verborgen_id, True)
+    store.set_quest_aktiv(db_conn, inaktiv_id, False)
     data = csvio.export_csv(db_conn)
     text = data.decode("utf-8")
     lines = text.strip().split("\n")
@@ -284,13 +290,14 @@ def test_export_enthält_alle_zeilen_ohne_hidden_spalte(db_conn):
     assert len(lines) == 1 + len(seed_quest_rows())  # Kopfzeile + Katalogzeilen
     assert "hidden" not in lines[0]
     # Verborgene und inaktive Zeilen sind im Export enthalten:
-    assert any(line.startswith("sq005;") for line in lines)
-    sq006 = [line for line in lines if line.startswith("sq006;")][0]
-    assert sq006.endswith(";0")  # aktiv = 0
+    assert any(line.startswith(f"{verborgen_id};") for line in lines)
+    zeile = [line for line in lines if line.startswith(f"{inaktiv_id};")][0]
+    assert zeile.endswith(";0")  # aktiv = 0
 
 
 def test_export_roundtrip_behaelt_zustand(db_conn):
-    store.set_quest_hidden(db_conn, "sq007", True)
+    verborgen_id = seed_quest_rows()[0]["id"]  # katalog-agnostisch
+    store.set_quest_hidden(db_conn, verborgen_id, True)
     before = {row["id"]: dict(row) for row in store.fetch_quests(db_conn)}
     data = csvio.export_csv(db_conn)
     # Rückimport in dieselbe DB: alles unverändert
@@ -302,7 +309,7 @@ def test_export_roundtrip_behaelt_zustand(db_conn):
     assert summary["unveraendert"] == len(seed_quest_rows())
     after = {row["id"]: dict(row) for row in store.fetch_quests(db_conn)}
     assert before == after
-    assert store.get_quest(db_conn, "sq007")["hidden"] == 1
+    assert store.get_quest(db_conn, verborgen_id)["hidden"] == 1
 
 
 # ---------------------------------------------------------------------------

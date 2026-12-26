@@ -9,7 +9,8 @@ diese Datei, dann `01-Lastenheft.md`, `02-Pflichtenheft.md` und `quests.csv`.
 1. `02-Pflichtenheft.md` ist bei Widersprüchen **maßgeblich** (Tech-Spec).
 2. `01-Lastenheft.md` definiert die fachlichen Anforderungen (L1–L11).
 3. `04-Questgenerator.md` beschreibt die Idee; `quests.csv` ist der
-   verbindliche Seed-Katalog (exaktes Format; aktuell 123 Zeilen seit v0.2).
+   verbindliche Seed-Katalog (exaktes Format; aktuell 100 Quests seit der
+   Kuratie 12/2026).
 4. `docs/` enthält die operative Dokumentation (Architektur, Deployment,
    Testing, CSV-Vertrag, Backlog, Progress).
 

@@ -19,7 +19,7 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 
 | Modul | Tests | Schwerpunkt |
 | --- | --- | --- |
-| `test_smoke.py` | 6 | App startet, Schema, Seed == quests.csv (123), Healthcheck, Host-Header ohne Prüfung (Allowlist entfernt) |
+| `test_smoke.py` | 6 | App startet, Schema, Seed == quests.csv (100), Healthcheck, Host-Header ohne Prüfung (Allowlist entfernt) |
 | `test_engine.py` | 41 | Reproduzierbarkeit, Abnahmeptest 2 (sq001/sq022-Fixture), Zeitfenster, Modusgrenzen 120/121·240/241·720/721, Budget/Ort inklusiv, Sperrfristen 24 h/30 d (Grenzwert), Themen-Balance, Sonnenabstand 29/30/60/61, Sonnen-Dauer-Passung, Sommerzeitwechsel, Regen 59/60 %, Tageslicht, Leerer-Pool-Diagnosen; V0.1.1: kumulative Obergrenze, `exclusive`-Bänder, `count_available` |
 | `test_api.py` | 56 | Abnahmeptest 1 (erste Karte aus dem Seed-Katalog), Zustandsmaschine, Idempotenz (Replay), Doppeltipp, **parallele** Draws (3 Threads → höchstens eine offene Karte), Neustart-Persistenz, CSRF (403), Aktions-IDs (400), Sitzungsregeln (ordinal, 30 min, offener Karte hält Sitzung, erster Start), Filter-Persistenz, Reset nach Abschluss; V0.1.1: `/filter-count` (read-only, Engine-getreu), Migration `settings_version`, Reload-Sicherheit (Empty/Bestätigung), Wetterstrip nur mit frischem Cache, Empty-Relax-Optionen, Started-Ansicht |
 | `test_csv.py` | 31 | Kopfzeile exakt/Reihenfolge, BOM, Kodierung, Größe/Zeilenlimits, ID-Muster, Textlimits, Formelzeichen, Enums, Duplikate, Quoting, Vorschau-Zählung, transaktionales Upsert, Token einmalig, Katalogkonflikt, Alles-oder-nichts, > 720 min Altimport, hidden/Round-Trip, Seed |
@@ -31,9 +31,9 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 
 1. **Leere Installation → eine der 36 Karten:** automatisiert geprüft
    (`test_erste_karte_aus_seed_katalog` + E2E-Smoke gegen echten
-   Dev-Server). Seit v0.2 enthält der Katalog 123 Quests; der Test
-   prüft „eine der im Seed-Katalog enthaltenen Karten" (Zahl aus
-   `quests.csv` abgeleitet).
+   Dev-Server). Seit der Katalog-Kuratie (12/2026) enthält der Katalog
+   100 Quests; der Test prüft „eine der im Seed-Katalog enthaltenen
+   Karten" (Zahl aus `quests.csv` abgeleitet).
    *Handy über WLAN/Mobilfunk mit privatem Zugang:* **nicht durchgeführt**
    (kein Mobilgerät/Tailnet hier) – Prüfschritte unten.
 2. **Fixture sq001/sq022, 16:59/17:00, Filtergrenzen:** automatisiert
@@ -66,9 +66,9 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 10. **Fortschritt nach Katalogänderung/Neustart/Restore identisch,
     Seed-Verteilung 30/3/3, alte 30-Zeilen-Datei importierbar:**
     automatisiert (`test_fortschritt_identisch_*`, `test_seed_verteilt_wie_csv`,
-    Import beliebiger Zeilenanzahl bis 1000 in `test_csv.py`). Seit v0.2
-    (123 Quests, 85/24/14) leitet der Verteilungstest den Maßstab aus
-    `quests.csv` ab – die Invariante „DB-Seed == CSV" bleibt bestehen. ✔
+    Import beliebiger Zeilenanzahl bis 1000 in `test_csv.py`). Der
+    Maßstab wird aus `quests.csv` abgeleitet (aktuell 100 Quests,
+    63/24/13) – die Invariante „DB-Seed == CSV" bleibt bestehen. ✔
 
 ## Nicht durchführbar in dieser Umgebung (kennzeichnen!)
 

@@ -4,16 +4,19 @@ Alle nennenswerten Änderungen dieses Projekts. Format orientiert sich an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/); Versionsschema:
 bis V0.1abnahme `V0.x`, danach semantisch.
 
-## [Unveröffentlicht] – v0.2 (Katalog-Erweiterung durch Betreiber)
+## [Unveröffentlicht] – v0.2 (Katalog-Erweiterung und -Kuratie durch Betreiber)
 
 ### Geändert
 
-- **`quests.csv` erweitert: 36 → 123 Quests.** Die ursprünglichen 36
-  (`sq001`–`sq036`) bleiben vollständig enthalten; neu sind 87
-  `ody27_*`-Zeilen. Verteilung: 85 kurz / 24 Abenteuer / 14
-  Tagesausflüge; neue Themen u. a. Natur, Roadtrip, Auszeit, Legendary.
-  Die Datei besteht die CSV-Vertrags-Validierung (`fatal is None`,
-  keine Fehler) und den Export-Round-Trip.
+- **`quests.csv` erweitert und kuratiert: 36 → 123 → 100 Quests.** Der
+  Betreiber hat den Katalog zunächst um 87 `ody27_*`-Zeilen auf 123
+  Quests erweitert, anschließend die 23 inaktiven Alt-Queste (`aktiv=0`)
+  aus dem ursprünglichen 36er-Katalog entfernt. Endbestand: 87
+  `ody27_*`-Zeilen + 13 aktive `sq`-Quests – alle 100 aktiv. Verteilung:
+  63 kurz / 24 Abenteuer / 13 Tagesausflüge; Themen u. a. Natur,
+  Roadtrip, Auszeit, Legendary. Die Datei besteht die
+  CSV-Vertrags-Validierung (`fatal is None`, keine Fehler) und den
+  Export-Round-Trip.
 - **Tests katalog-agnostisch gemacht:** Seed-/Export-/Verteilungs-
   Assertions leiten die Expected-Zahlen aus `quests.csv` ab
   (`conftest.seed_quest_rows()`) statt 36/37 hart zu kodieren –
@@ -21,10 +24,16 @@ bis V0.1abnahme `V0.x`, danach semantisch.
   `test_seed_36_quests` → `test_seed_entspricht_csv_katalog`,
   `test_seed_verteilt_30_3_3` → `test_seed_verteilt_wie_csv`,
   `test_erste_karte_aus_36_seed_karten` → `test_erste_karte_aus_seed_katalog`.
+- **Folgeregeln katalog-agnostisch nachgezogen:** Fünf CSV-/Gamification-
+  Tests nutzten noch fixe IDs (`sq004`–`sq007`), die die Kuratie 12/2026
+  entfernt hatte. Sie leiten ihre IDs jetzt aus `seed_quest_rows()` ab –
+  die Suite bleibt damit auch bei künftigem Katalog-Umbau grün.
 - **Betriebs-Hinweis:** Bestandsinstallationen werden **nicht** automatisch
-  neu geseeet (das `seeded`-Flag verhindert das). Den 123-Quest-Katalog
+  neu geseeet (das `seeded`-Flag verhindert das). Den 100-Quest-Katalog
   einspielen über CSV-Import (`/settings` → Katalog) oder frische
-  Installation.
+  Installation. Der Import löscht nie Bestandszeilen: die 23 entfernten
+  Alt-Queste bleiben auf Bestandsinstallationen als inaktive Zeilen
+  bestehen und werden deshalb nie angeboten.
 
 ## [0.1.1] – 2026-12-26
 

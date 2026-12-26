@@ -10,6 +10,8 @@ import pytest
 from app import gamification, store
 from app.timeutil import UTC, utc_now
 
+from conftest import seed_quest_rows
+
 
 # ---------------------------------------------------------------------------
 # XP-Tabelle (Grenzen inklusiv)
@@ -93,8 +95,9 @@ def test_erster_abschluss_schaltet_losgezogen(db_conn):
 
 def test_fuenf_verschiedene_ids(db_conn):
     now = utc_now()
-    for i in range(5):
-        insert_done_run(db_conn, f"r{i}", f"sq{i + 1:03d}", "T", "drinnen", "egal", 30, now)
+    ids = [row["id"] for row in seed_quest_rows()[:5]]  # katalog-agnostisch
+    for i, quest_id in enumerate(ids):
+        insert_done_run(db_conn, f"r{i}", quest_id, "T", "drinnen", "egal", 30, now)
     newly = gamification.check_achievements(db_conn, "r4", now)
     assert "fuenf_auf_einen_streich" in newly
     # Dieselbe Quest fünfmal zählt nicht:
@@ -121,11 +124,12 @@ def test_frische_luft_drei_draussen(db_conn):
 
 def test_querbeet_vier_themen(db_conn):
     now = utc_now()
+    ids = [row["id"] for row in seed_quest_rows()[:4]]  # katalog-agnostisch
     themen = ["A", "B", "C"]
     for i, thema in enumerate(themen):
-        insert_done_run(db_conn, f"r{i}", f"sq{i + 1:03d}", thema, "drinnen", "egal", 30, now)
+        insert_done_run(db_conn, f"r{i}", ids[i], thema, "drinnen", "egal", 30, now)
     assert "querbeet" not in gamification.check_achievements(db_conn, "r2", now)
-    insert_done_run(db_conn, "r3", "sq004", "D", "drinnen", "egal", 30, now)
+    insert_done_run(db_conn, "r3", ids[3], "D", "drinnen", "egal", 30, now)
     assert "querbeet" in gamification.check_achievements(db_conn, "r3", now)
 
 

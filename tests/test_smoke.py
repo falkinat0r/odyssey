@@ -32,9 +32,9 @@ def test_index_startseite(client):
 
 def test_seed_verteilt_wie_csv(db_conn):
     """Abnahmeptest 10 (Seed-Verteilung): Die DB-Verteilung entspricht exakt
-    der quests.csv (seit v0.2: 123 Quests, 85/24/14 kurz/Abenteuer/
-    Tagesausflug). Der Maßstab kommt aus der Katalogdatei – die Invariante
-    ist „DB-Seed == CSV", nicht eine festgeschriebene Zahl."""
+    der quests.csv (seit Kuratie 12/2026: 100 Quests, 63/24/13 kurz/
+    Abenteuer/Tagesausflug). Der Maßstab kommt aus der Katalogdatei – die
+    Invariante ist „DB-Seed == CSV", nicht eine festgeschriebene Zahl."""
 
     def verteilung(minuten_werte):
         mins = [int(m) for m in minuten_werte]

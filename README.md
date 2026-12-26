@@ -172,7 +172,7 @@ app/
 tests/             pytest-Suite (187 Tests)
 tools/make_icons.py PNG-Icon-Generator (reines Python)
 deploy/           LXC-Installation: systemd-Units, Timer, install-lxc.sh
-quests.csv         Seed-Katalog (123 Quests, v0.2)
+quests.csv         Seed-Katalog (100 Quests, Kuratie 12/2026)
 ```
 
 ## Lizenz

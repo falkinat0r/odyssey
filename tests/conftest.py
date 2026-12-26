@@ -3,7 +3,7 @@
 Die App-Factory seedit den in `quests.csv` mitgelieferten Katalog – Tests,
 die einen leeren/kleinen Katalog brauchen, nutzen `empty_catalog` +
 `insert_quest`. Erwartbare Seed-Zahlen leiten Tests über `seed_quest_rows()`
-aus der Datei ab (katalog-agnostisch, seit v0.2: 123 Quests).
+aus der Datei ab (katalog-agnostisch, aktuell 100 Quests).
 """
 from __future__ import annotations
 
