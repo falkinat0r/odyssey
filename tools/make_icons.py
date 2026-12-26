@@ -1,8 +1,10 @@
 """Erzeugt die PNG-Icons für Webmanifest und Homescreen (pure Python, keine Abhängigkeiten).
 
-Motiv: dunkelgrünes, abgerundetes Quadrat mit warmweißem Kompass-Ring und
-Kernpunkt – ruhig, zeitlos, konsistent zur Wortmarke. 3x-Supersampling für
-weiche Kanten; der maskable-Status nutzt die 80%-Safe-Zone.
+Motiv (V0.1.1): Kompassnadel – dunkelgrünes, abgerundetes Quadrat mit
+zweifarbiger Nadel (warmweiße Nord-, goldene Süd-Hälfte, auf Nordost
+gedreht) und kleinem Nabe-Punkt. Ruhig, zeitlos, konsistent zur
+Wortmarke und zum favicon.svg. 3x-Supersampling für weiche Kanten; der
+maskable-Status nutzt die 80%-Safe-Zone.
 
 Aufruf:  py tools/make_icons.py
 """
@@ -16,8 +18,9 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUT_DIR = BASE_DIR / "app" / "static" / "icons"
 
-BG = (36, 84, 67)     # #245443 dunkelgrün
-FG = (250, 249, 246)  # #FAF9F6 warmweiß
+BG = (36, 84, 67)      # #245443 dunkelgrün
+FG = (250, 249, 246)   # #FAF9F6 warmweiß (Norderteil der Nadel)
+GOLD = (195, 154, 87)  # #C39A57 Akzent (Süderteil der Nadel)
 
 SIZES = {
     "icon-192.png": 192,
@@ -27,6 +30,14 @@ SIZES = {
 }
 
 SUPERSAMPLE = 3
+
+# Nadelgeometrie in Einheiten von „size“ (Vergleich: favicon.svg, 64er-Raster):
+# Spitze 8/64=0.125 vom Rand -> halbe Länge 24/64=0.375; halbe Breite 6.5/64.
+NEEDLE_HALF_LENGTH = 0.375
+NEEDLE_HALF_WIDTH = 6.5 / 64.0
+NEEDLE_TILT = math.radians(45)  # Drehung auf Nordost
+HUB_RADIUS = 3.4 / 64.0
+HUB_DOT_RADIUS = 1.6 / 64.0
 
 
 def _clamp01(value: float) -> float:
@@ -41,10 +52,30 @@ def _rounded_rect_coverage(x: float, y: float, size: float, radius: float) -> fl
     return _clamp01(radius - dist + 0.5)
 
 
-def _ring_coverage(x: float, y: float, center: float, mid_r: float, thickness: float) -> float:
-    dist = math.hypot(x - center, y - center)
-    half = thickness / 2
-    return _clamp01(half - abs(dist - mid_r) + 0.5)
+def _needle_coverage(x: float, y: float, center: float, length: float, width: float) -> tuple[float, int]:
+    """(Deckung, Farbe) der zweifarbigen Nadel an einer Bildschirmposition.
+
+    Die Koordinaten werden um 45° zurückgedreht; im Nadel-Raum steht die
+    Nadel senkrecht (Spitze oben/unten, Breite linear zur Mitte). Farbe:
+    1 = Nord Hälfte (warmweiß), 0 = Süd Hälfte (gold), -1 = keine Nadel.
+    """
+    dx = x - center
+    dy = y - center
+    cos_t = math.cos(NEEDLE_TILT)
+    sin_t = math.sin(NEEDLE_TILT)
+    # Inverse Drehung (-45°): Nadel-Achse wird vertikal
+    rx = dx * cos_t + dy * sin_t
+    ry = -dx * sin_t + dy * cos_t
+    # Kanten-Näherung: |rx| <= width * (1 - |ry|/length)
+    edge = width * (1.0 - abs(ry) / length)
+    if abs(ry) > length:
+        return 0.0, -1
+    # Gradient der Randfunktion ~ sqrt(1 + (width/length)^2)
+    norm = math.sqrt(1.0 + (width / length) ** 2)
+    cover = _clamp01((edge - abs(rx)) / norm + 0.5)
+    if cover <= 0.0:
+        return 0.0, -1
+    return cover, (1 if ry < 0.0 else 0)
 
 
 def _dot_coverage(x: float, y: float, center: float, radius: float) -> float:
@@ -56,11 +87,12 @@ def _render(size: int, maskable: bool) -> bytes:
     """Rasterisiert das Motiv (Supersampling) und gibt RGBA-PNG-Bytes zurück."""
     scale = 0.8 if maskable else 1.0
     center = size / 2
-    mid_r = size * 0.27 * scale
-    thickness = size * 0.075 * scale
-    dot_r = size * 0.055 * scale
+    length = size * NEEDLE_HALF_LENGTH * scale
+    width = size * NEEDLE_HALF_WIDTH * scale
+    hub_r = size * HUB_RADIUS * scale
+    dot_r = size * HUB_DOT_RADIUS * scale
     corner = size * 0.21
-    motif_bound = mid_r + thickness / 2 + 1  # Bounding-Box für Ring/Punkt
+    motif_bound = length + 1  # Bounding-Box der Nadel
 
     sup = SUPERSAMPLE
     step = 1.0 / sup
@@ -76,16 +108,25 @@ def _render(size: int, maskable: bool) -> bytes:
                     alpha = _rounded_rect_coverage(x, y, size, corner)
                     if alpha <= 0.0:
                         continue
-                    fg = 0.0
+                    # Grundfarbe; Nadel und Nabe werden darüber gemalt
+                    r, g, b = float(BG[0]), float(BG[1]), float(BG[2])
                     if abs(x - center) <= motif_bound and abs(y - center) <= motif_bound:
-                        fg = max(
-                            _ring_coverage(x, y, center, mid_r, thickness),
-                            _dot_coverage(x, y, center, dot_r),
-                        )
-                    # Gerade Kanäle: Motiv (FG) über Grund (BG), Gesamt-Alpha = Fläche
-                    r = FG[0] * fg + BG[0] * (1 - fg)
-                    g = FG[1] * fg + BG[1] * (1 - fg)
-                    b = FG[2] * fg + BG[2] * (1 - fg)
+                        cover, half = _needle_coverage(x, y, center, length, width)
+                        if cover > 0.0 and half >= 0:
+                            target = FG if half == 1 else GOLD
+                            r = target[0] * cover + r * (1 - cover)
+                            g = target[1] * cover + g * (1 - cover)
+                            b = target[2] * cover + b * (1 - cover)
+                    hub = _dot_coverage(x, y, center, hub_r)
+                    if hub > 0.0:
+                        r = BG[0] * hub + r * (1 - hub)
+                        g = BG[1] * hub + g * (1 - hub)
+                        b = BG[2] * hub + b * (1 - hub)
+                    dot = _dot_coverage(x, y, center, dot_r)
+                    if dot > 0.0:
+                        r = FG[0] * dot + r * (1 - dot)
+                        g = FG[1] * dot + g * (1 - dot)
+                        b = FG[2] * dot + b * (1 - dot)
                     # Premultielt akkumulieren, am Ende unpremultielsen
                     r_sum += r * alpha
                     g_sum += g * alpha
@@ -96,9 +137,11 @@ def _render(size: int, maskable: bool) -> bytes:
                 row[offset:offset + 4] = b"\x00\x00\x00\x00"
                 continue
             inv = 1.0 / a_sum
-            out_r = int(round(min(255.0, max(0.0, r_sum * inv * 255.0))))
-            out_g = int(round(min(255.0, max(0.0, g_sum * inv * 255.0))))
-            out_b = int(round(min(255.0, max(0.0, b_sum * inv * 255.0))))
+            # Hinweis: r/g/b sind bereits 0–255-Werte – keine nochmalige
+            # 255-Skalierung (sonst clippingt ALLES auf Weiß, vgl. BUG-008).
+            out_r = int(round(min(255.0, max(0.0, r_sum * inv))))
+            out_g = int(round(min(255.0, max(0.0, g_sum * inv))))
+            out_b = int(round(min(255.0, max(0.0, b_sum * inv))))
             # Alpha = Mittel der Subpixel-Deckungsgrade (0..255)
             out_a = int(round(min(255.0, max(0.0, (a_sum / (sup * sup)) * 255.0))))
             offset = px * 4

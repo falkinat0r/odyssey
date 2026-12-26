@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#245443">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}ODYSSEY · Sidequest{% endblock %}</title>
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
@@ -17,22 +17,47 @@
     {% include '_icons.html' %}
   </svg>
   <div class="shell">
-    <header class="topbar">
-      <a class="wordmark" href="{{ url_for('odyssey.index') }}">ODYSSEY</a>
-      {% block topbar_right %}{% endblock %}
+    <header class="app-header">
+      <a class="brand" href="{{ url_for('odyssey.index') }}">
+        <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="" width="30" height="30">
+        <span class="wordmark">ODYSSEY</span>
+      </a>
+      {% block header_right %}
+        <a class="level-chip" href="{{ url_for('odyssey.progress') }}">
+          <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+          <span>Level {{ progress.level if progress else 1 }}</span>
+          <span class="level-chip-xp">{{ progress.xp_in_level if progress else 0 }}/100 XP</span>
+        </a>
+      {% endblock %}
     </header>
     <main class="content" id="content">
       {% block main %}{% endblock %}
     </main>
     <footer class="footer">
-      <nav class="footer-nav" aria-label="Sekundäre Navigation">
-        <a href="{{ url_for('odyssey.history') }}">Verlauf</a>
-        <span aria-hidden="true">·</span>
-        <a href="{{ url_for('odyssey.manage') }}">Verwaltung</a>
-      </nav>
       {% block attribution %}{% endblock %}
+      <p class="attribution">ODYSSEY · selbst gehostet · keine Cloud, kein Tracking</p>
     </footer>
   </div>
+  <nav class="bottom-nav" aria-label="Hauptnavigation">
+    <div class="bottom-nav-inner">
+      <a class="nav-item" href="{{ url_for('odyssey.index') }}"{% if request.endpoint == 'odyssey.index' %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+        <span>Entdecken</span>
+      </a>
+      <a class="nav-item" href="{{ url_for('odyssey.history') }}"{% if request.endpoint == 'odyssey.history' %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+        <span>Verlauf</span>
+      </a>
+      <a class="nav-item" href="{{ url_for('odyssey.progress') }}"{% if request.endpoint == 'odyssey.progress' %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="#i-trophy"></use></svg>
+        <span>Erfolge</span>
+      </a>
+      <a class="nav-item" href="{{ url_for('odyssey.settings') }}"{% if request.endpoint in ('odyssey.settings', 'odyssey.manage') %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="#i-gear"></use></svg>
+        <span>Einstellungen</span>
+      </a>
+    </div>
+  </nav>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

@@ -1,0 +1,162 @@
+{# Katalog-Verwaltung (Quests, CSV-Import/Export, Sitzungen) – shared between
+   settings.html; wurde bisher als manage.html gerendert. #}
+<div class="manage-bar">
+  <a class="btn btn-secondary" href="{{ url_for('odyssey.export_csv') }}">Katalog exportieren (CSV)</a>
+  <span class="manage-version">Katalogversion {{ catalog_version }}</span>
+</div>
+
+{% if import_result is defined and import_result %}
+  <p class="toast toast--info" role="status">
+    Import abgeschlossen: {{ import_result.importiert }} neu, {{ import_result.aktualisiert }} aktualisiert,
+    {{ import_result.unveraendert }} unverändert.
+  </p>
+{% endif %}
+{% if import_error is defined and import_error %}
+  <p class="toast toast--error" role="alert">{{ import_error }}</p>
+{% endif %}
+
+<h2 class="section-title">Quests ({{ quests|length }})</h2>
+{% if quests %}
+  <ul class="quest-list">
+    {% for quest in quests %}
+      <li class="quest-row {{ 'quest-row--hidden' if quest.hidden }}{{ ' quest-row--inactive' if not quest.aktiv }}">
+        <div class="quest-row-head">
+          <span class="quest-id">{{ quest.id }}</span>
+          <span class="quest-title">{{ quest.titel }}</span>
+        </div>
+        <p class="quest-meta">
+          {{ quest.thema }} · {{ quest.minuten }} Min · {{ quest.euro }} € · {{ quest.ort }} · {{ quest.zeit }}
+          {%- if quest.outside_offer %} · <span class="quest-outside">außerhalb des Angebots</span>{% endif %}
+          {%- if quest.hidden %} · <span class="quest-badge">ausgeblendet</span>{% endif %}
+          {%- if not quest.aktiv %} · <span class="quest-badge">inaktiv</span>{% endif %}
+        </p>
+        <div class="quest-row-actions">
+          {% if quest.hidden %}
+            <form method="post" action="{{ url_for('odyssey.toggle_quest_hidden', quest_id=quest.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action_id" value="{{ quest.action_id }}">
+              <button type="submit" class="text-button">Einblenden</button>
+            </form>
+          {% else %}
+            <form method="post" action="{{ url_for('odyssey.toggle_quest_hidden', quest_id=quest.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action_id" value="{{ quest.action_id }}">
+              <button type="submit" class="text-button">Ausblenden</button>
+            </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('odyssey.toggle_quest_aktiv', quest_id=quest.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action_id" value="{{ quest.action_id }}">
+            <button type="submit" class="text-button">{% if quest.aktiv %}Deaktivieren{% else %}Aktivieren{% endif %}</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="page-empty">Der Katalog ist leer.</p>
+{% endif %}
+
+<h2 class="section-title">CSV-Import</h2>
+<p class="page-note">
+  UTF-8, Semikolon, exakte Kopfzeile. Maximal 1 MiB und 1000 Zeilen.
+  Einzelheiten unter <code>docs/CSV-IMPORT.md</code>.
+</p>
+<form method="post" action="{{ url_for('odyssey.import_preview') }}" enctype="multipart/form-data" class="import-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action_id" value="{{ action_id }}">
+  <label class="field">
+    <span class="field-label">CSV-Datei</span>
+    <input class="field-input" type="file" name="file" accept=".csv,text/csv" required>
+  </label>
+  <button type="submit" class="btn btn-secondary">Vorschau prüfen</button>
+</form>
+
+{% if preview is defined and preview %}
+  <div class="import-preview">
+    <h3 class="section-subtitle">Vorschau</h3>
+    <p class="import-counts">
+      <span class="chip chip--new">{{ preview.preview.counts.neu }} neu</span>
+      <span class="chip chip--changed">{{ preview.preview.counts.geaendert }} geändert</span>
+      <span class="chip">{{ preview.preview.counts.unveraendert }} unverändert</span>
+      {% if preview.preview.counts.fehler %}
+        <span class="chip chip--error">{{ preview.preview.counts.fehler }} Fehler</span>
+      {% endif %}
+      {% if preview.preview.ausserhalb_angebots %}
+        <span class="chip chip--warn">{{ preview.preview.ausserhalb_angebots|length }} außerhalb des Angebots</span>
+      {% endif %}
+    </p>
+
+    {% if preview.preview.errors %}
+      <h4 class="section-subsubtitle">Fehler (Import blockiert)</h4>
+      <ul class="import-errors">
+        {% for error in preview.preview.errors %}
+          <li>Zeile {{ error.zeile }} · {{ error.feld }}: {{ error.meldung }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if preview.preview.changes %}
+      <h4 class="section-subsubtitle">Geänderte Quests</h4>
+      <ul class="import-changes">
+        {% for change in preview.preview.changes %}
+          <li class="import-change">
+            <span class="quest-id">{{ change.id }}</span>
+            <ul class="import-diffs">
+              {% for field, diff in change.aenderungen.items() %}
+                <li><strong>{{ field }}</strong>: „{{ diff.alt }}“ → „{{ diff.neu }}“</li>
+              {% endfor %}
+            </ul>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if preview.preview.ausserhalb_angebots %}
+      <p class="page-note">
+        Hinweis: {{ preview.preview.ausserhalb_angebots|join(', ') }} – wird gespeichert,
+        aber nie angeboten (über 720 Minuten).
+      </p>
+    {% endif %}
+
+    {% if preview.token and preview.preview.counts.fehler == 0 %}
+      <form method="post" action="{{ url_for('odyssey.import_confirm') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+        <input type="hidden" name="token" value="{{ preview.token }}">
+        <button type="submit" class="btn btn-primary">Import bestätigen</button>
+      </form>
+    {% else %}
+      <p class="import-blocked">Import blockiert – bitte zuerst in der Datei korrigieren und die Vorschau erneut erzeugen.</p>
+    {% endif %}
+  </div>
+{% endif %}
+
+<h2 class="section-title">Pilot-Sitzungen</h2>
+<p class="page-note">
+  Kartennummer des ersten Starts je Sitzung – Ziel der Pilotquote: spätestens die
+  dritte Karte zum Start.
+</p>
+{% if sessions %}
+  <table class="session-table">
+    <thead>
+      <tr><th>Sitzung</th><th>Start</th><th>Karten</th><th>Erster Start bei Karte</th></tr>
+    </thead>
+    <tbody>
+      {% for session_row in sessions %}
+        <tr>
+          <td>{{ session_row.id }}</td>
+          <td>{{ session_row.created }}</td>
+          <td>{{ session_row.draws }}</td>
+          <td>
+            {% if session_row.first_start_ordinal is not none %}
+              {{ session_row.first_start_ordinal }}{% if session_row.first_start_ordinal > 3 %} ⚠{% endif %}
+            {% else %}–{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="page-empty">Noch keine Sitzungen aufgezeichnet.</p>
+{% endif %}

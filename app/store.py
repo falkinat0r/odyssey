@@ -417,8 +417,9 @@ def normalize_filter_fields(fields: dict) -> dict:
                     raise ValueError(f"Ungültiger Wert für {key} (0–{upper}).")
                 normalized[key] = str(number)
 
-    # Legacy-Modus -> kumulative Obergrenze + Größenausschluss (verhaltenstreu)
-    if "mode" in normalized:
+    # Legacy-Modus -> kumulative Obergrenze + Größenausschluss (verhaltenstreu).
+    # Ein explizites ``exclusive`` (neues UI) schlägt immer die Übersetzung.
+    if "mode" in normalized and "exclusive" not in normalized:
         mode = normalized["mode"]
         if normalized.get("max_minutes", "") == "":
             normalized["max_minutes"] = str(MODE_CEILINGS[mode])

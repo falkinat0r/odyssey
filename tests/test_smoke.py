@@ -22,7 +22,9 @@ def test_index_startseite(client):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "Gib mir eine Sidequest" in html
-    assert "Level 1 · 0/100 XP" in html
+    # Level-Chip in der Kopfzeile (V0.1.1): Level + Fortschritt getrennt
+    assert "Level 1" in html
+    assert "0/100 XP" in html
 
 
 def test_seed_verteilt_30_3_3(db_conn):

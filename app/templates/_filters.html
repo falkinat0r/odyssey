@@ -1,0 +1,91 @@
+{# Gemeinsames Filter-Formular (V0.1.1) – genutzt im Bottom-Sheet der
+   Startseite und auf der Einstellungsseite. Ohne JavaScript über den
+   Submit-Button anwendbar; mit JavaScript sichern Änderungen sofort.
+   Benötigt: `state.filters` (mode, max_minutes, budget, ort, exclusive),
+   `settings_action_id`, optional `count` (Live-Trefferzahl). #}
+<form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance data-js-settings class="filters-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action_id" value="{{ settings_action_id }}">
+
+  <fieldset class="filter-group">
+    <legend class="filter-legend">Zeit bis</legend>
+    <div class="segmented" role="group" aria-label="Zeitobergrenze">
+      {% for minutes, label in ((30, "30 Min"), (60, "1 Std"), (120, "2 Std"), (240, "4 Std"), (720, "12 Std")) %}
+        <label class="segment">
+          <input type="radio" name="max_minutes" value="{{ minutes }}"
+                 {% if state.filters.max_minutes == minutes %}checked{% endif %}>
+          <span class="segment-label">{{ label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <p class="field-hint" data-filter-summary>
+      {%- set mode_labels = {"kurz": "Kurz (1–120 Min)", "abenteuer": "Abenteuer (121–240 Min)", "tagesausflug": "Tagesausflug (241–720 Min)"} -%}
+      {%- if state.filters.exclusive -%}
+        Nur {{ mode_labels.get(state.filters.mode, state.filters.mode) }}, zusätzlich bis {{ state.filters.max_minutes }} Min.
+      {%- else -%}
+        Quests bis {{ state.filters.max_minutes }} Minuten – kürzere passen immer dazu.
+      {%- endif -%}
+    </p>
+  </fieldset>
+
+  <fieldset class="filter-group">
+    <legend class="filter-legend">Größenordnung</legend>
+    <label class="check-field">
+      <input type="checkbox" name="exclusive" value="1"
+             {% if state.filters.exclusive %}checked{% endif %}>
+      <span>Nur diese Größenordnung ziehen</span>
+    </label>
+    <div class="segmented" role="group" aria-label="Größenordnung (wirkt nur mit Häkchen)">
+      {% for value, label, hint in (
+          ("kurz", "Kurz", "1–120 Min"),
+          ("abenteuer", "Abenteuer", "121–240 Min"),
+          ("tagesausflug", "Tagesausflug", "241–720 Min")) %}
+        <label class="segment">
+          <input type="radio" name="mode" value="{{ value }}"
+                 {% if state.filters.mode == value %}checked{% endif %}>
+          <span class="segment-label">{{ label }}<span class="segment-hint">{{ hint }}</span></span>
+        </label>
+      {% endfor %}
+    </div>
+    <p class="field-hint">Ohne Häkchen gilt die Zeitobergrenze kumulativ – bei 4 Std passen auch 30-Minuten-Quests.</p>
+  </fieldset>
+
+  <div class="filter-row">
+    <label class="field">
+      <span class="field-label">Budget in € <span class="field-hint">(optional)</span></span>
+      <input class="field-input" type="number" name="budget" min="0" max="999" step="1" inputmode="numeric"
+             placeholder="unbegrenzt" value="{{ state.filters.budget if state.filters.budget is not none else '' }}">
+    </label>
+    <div class="field">
+      <span class="field-label">Treffer aktuell</span>
+      <span class="filter-count" data-filter-count role="status">
+        {% if count is defined and count is not none %}
+          {{ count }} Quest{{ 's' if count != 1 else '' }} passen
+        {% else %}
+          –
+        {% endif %}
+      </span>
+    </div>
+  </div>
+
+  <fieldset class="filter-group">
+    <legend class="filter-legend">Ort</legend>
+    <div class="segmented" role="group" aria-label="Ort">
+      <label class="segment">
+        <input type="radio" name="ort" value="egal" {% if state.filters.ort == 'egal' %}checked{% endif %}>
+        <span class="segment-label">Egal</span>
+      </label>
+      <label class="segment">
+        <input type="radio" name="ort" value="drinnen" {% if state.filters.ort == 'drinnen' %}checked{% endif %}>
+        <span class="segment-label">Drinnen</span>
+      </label>
+      <label class="segment">
+        <input type="radio" name="ort" value="draussen" {% if state.filters.ort == 'draussen' %}checked{% endif %}>
+        <span class="segment-label">Draußen</span>
+      </label>
+    </div>
+  </fieldset>
+
+  {# Ohne JavaScript ist dieser Button der einzige Weg, Filter zu übernehmen. #}
+  <button type="submit" class="btn btn-secondary filters-apply">Filter übernehmen</button>
+</form>

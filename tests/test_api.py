@@ -793,3 +793,36 @@ def test_state_liefert_live_trefferzahl(empty_catalog, client, db_conn):
     # Standard-Filter (bis 120 Min): nur t30 verfügbar
     assert state["available_count"] == 1
     assert state["filters"]["max_minutes"] == 120
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1: Einstellungsseite, Manage-Redirect, exclusive-Vorrang
+# ---------------------------------------------------------------------------
+
+def test_einstellungsseite_zeigt_filter_und_katalog(client):
+    csrf_from_page(client)
+    response = client.get("/settings")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Einstellungen" in html
+    assert "Quests (" in html
+    assert "Filter übernehmen" in html
+
+
+def test_manage_leitet_auf_einstellungen_um(client):
+    csrf_from_page(client)
+    response = client.get("/manage")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/settings")
+
+
+def test_explicit_exclusive_schlaegt_legacy_uebersetzung(empty_catalog, client, db_conn):
+    """Neues UI sendet mode + exclusive explizit – die Legacy-Übersetzung
+    darf dann NICHT überschreiben (Kurz-Band + Obergrenze 240 bleiben)."""
+    token = csrf_from_page(client)
+    resp = post_json(client, "/settings", token, mode="kurz", exclusive="1", max_minutes="240")
+    assert resp.status_code == 200
+    settings = resp.get_json()["settings"]
+    assert settings["mode"] == "kurz"
+    assert settings["exclusive"] is True
+    assert settings["max_minutes"] == 240

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="ODYSSEY">
+  <!-- ODYSSEY-Marke (nur die Nadel, ohne Text): das Wort „ODYSSEY“ steht
+       als theme-fähiger Text neben dem Icon in der Kopfzeile. -->
+  <rect width="48" height="48" rx="11" fill="#245443"/>
+  <g transform="rotate(45 24 24)">
+    <path d="M24 6 L29 24 L19 24 Z" fill="#FAF9F6"/>
+    <path d="M24 42 L29 24 L19 24 Z" fill="#C39A57"/>
+  </g>
+  <circle cx="24" cy="24" r="2.6" fill="#245443"/>
+  <circle cx="24" cy="24" r="1.2" fill="#FAF9F6"/>
+</svg>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Einstellungen · ODYSSEY{% endblock %}
+
+{% block header_right %}{% endblock %}
+
+{% block main %}
+  <section class="page">
+    <h1 class="page-title">Einstellungen</h1>
+
+    <h2 class="section-title">Filter</h2>
+    <p class="page-note">
+      Gelten für jede neue Ziehung. Änderungen werden auf der Startseite
+      automatisch gesichert – hier zusätzlich über den Button.
+    </p>
+    {% with settings_action_id = action_id, count = filter_count %}
+      {% include '_filters.html' %}
+    {% endwith %}
+    <form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance class="reset-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+      <input type="hidden" name="mode" value="kurz">
+      <input type="hidden" name="max_minutes" value="120">
+      <input type="hidden" name="exclusive" value="0">
+      <input type="hidden" name="budget" value="">
+      <input type="hidden" name="ort" value="egal">
+      <button type="submit" class="text-button">Filter zurücksetzen</button>
+    </form>
+
+    <h2 class="section-title">Katalog &amp; CSV</h2>
+    {% include '_catalog.html' %}
+  </section>
+{% endblock %}

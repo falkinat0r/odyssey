@@ -335,6 +335,7 @@ def index():
     return render_template(
         "index.html",
         state=state,
+        progress=state["progress"],
         action_id=uuid.uuid4().hex,
         settings_action_id=uuid.uuid4().hex,
     )
@@ -705,7 +706,11 @@ def history():
             }
         )
     progress = gamification.level_info(store.total_xp(conn))
-    return render_template("history.html", items=items, progress=progress)
+    return render_template(
+        "history.html",
+        items=items,
+        progress=progress,
+    )
 
 
 @bp.get("/progress")
@@ -727,6 +732,7 @@ def progress():
     return render_template(
         "progress.html",
         info=info,
+        progress=info,
         achievements=achievements,
         counts={
             "done": counts.get("done", 0),
@@ -735,46 +741,24 @@ def progress():
     )
 
 
-@bp.get("/manage")
-def manage():
+@bp.get("/settings")
+def settings():
+    """Einstellungsseite: Filter + Katalog-/CSV-Verwaltung + Sitzungen."""
     conn = get_db()
-    quests = store.fetch_quests(conn)
-    items = [
-        {
-            "id": quest["id"],
-            "titel": quest["titel"],
-            "thema": quest["thema"],
-            "minuten": quest["minuten"],
-            "euro": quest["euro"],
-            "ort": quest["ort"],
-            "zeit": quest["zeit"],
-            "aktiv": bool(quest["aktiv"]),
-            "hidden": bool(quest["hidden"]),
-            "outside_offer": quest["minuten"] > csvio.OFFER_MAX_MINUTES,
-            "action_id": uuid.uuid4().hex,
-        }
-        for quest in quests
-    ]
-    sessions = store.session_stats(conn)
-    session_items = [
-        {
-            "id": row["id"][:8],
-            "created": fmt_datetime_local(row["created_at"]),
-            "draws": row["draws"],
-            "first_start_ordinal": row["first_start_ordinal"],
-        }
-        for row in sessions
-    ]
     return render_template(
-        "manage.html",
-        quests=items,
-        sessions=session_items,
-        catalog_version=dbmod.catalog_version(conn),
+        "settings.html",
+        **_settings_context(conn),
+        **_manage_context(conn),
         preview=None,
         import_result=None,
         import_error=None,
-        action_id=uuid.uuid4().hex,
     )
+
+
+@bp.get("/manage")
+def manage():
+    """Abwärtskompatibilität: frühere Verwaltungs-URL leitet um."""
+    return redirect(url_for("odyssey.settings"))
 
 
 @bp.post("/manage/quest/<quest_id>/hidden")
@@ -795,7 +779,7 @@ def _manage_toggle(quest_id: str, field: str):
     if replay is not None:
         if _wants_json():
             return jsonify(replay)
-        return redirect(url_for("odyssey.manage"))
+        return redirect(url_for("odyssey.settings"))
     quest = store.get_quest(conn, quest_id)
     if quest is None:
         abort(404, description="Quest nicht gefunden.")
@@ -809,7 +793,7 @@ def _manage_toggle(quest_id: str, field: str):
         store.store_action(conn, action_id, f"/manage/quest/{quest_id}/{field}", {"toggled": field}, now)
     if _wants_json():
         return jsonify({"toggled": field})
-    return redirect(url_for("odyssey.manage"))
+    return redirect(url_for("odyssey.settings"))
 
 
 # ---------------------------------------------------------------------------
@@ -833,11 +817,11 @@ def import_preview():
     upload = request.files.get("file")
     if upload is None or not upload.filename:
         return render_template(
-            "manage.html",
+            "settings.html",
+            **_settings_context(conn),
             **_manage_context(conn),
             preview=None,
             import_error="Keine Datei ausgewählt.",
-            action_id=uuid.uuid4().hex,
         )
     raw = upload.read(csvio.MAX_FILE_BYTES + 1)
     result = csvio.prepare_import(conn, raw)
@@ -847,11 +831,11 @@ def import_preview():
     )
     conn.commit()
     return render_template(
-        "manage.html",
+        "settings.html",
+        **_settings_context(conn),
         **_manage_context(conn),
         preview=result,
         import_error=None,
-        action_id=uuid.uuid4().hex,
     )
 
 
@@ -871,19 +855,19 @@ def import_confirm():
             store.store_action(conn, action_id, "/import/confirm", {"summary": summary}, now)
     except csvio.ImportError_ as exc:
         return render_template(
-            "manage.html",
+            "settings.html",
+            **_settings_context(conn),
             **_manage_context(conn),
             preview=None,
             import_error=str(exc),
-            action_id=uuid.uuid4().hex,
         )
     return render_template(
-        "manage.html",
+        "settings.html",
+        **_settings_context(conn),
         **_manage_context(conn),
         preview=None,
         import_result=summary,
         import_error=None,
-        action_id=uuid.uuid4().hex,
     )
 
 
@@ -919,6 +903,17 @@ def _manage_context(conn: sqlite3.Connection) -> dict:
         "quests": items,
         "sessions": session_items,
         "catalog_version": dbmod.catalog_version(conn),
+    }
+
+
+def _settings_context(conn: sqlite3.Connection) -> dict:
+    """Gemeinsamer Kontext für Einstellungsseite und Import-Rückmeldungen."""
+    state = build_state(conn)
+    return {
+        "state": state,
+        "progress": state["progress"],
+        "filter_count": state["available_count"],
+        "action_id": uuid.uuid4().hex,
     }
 
 
