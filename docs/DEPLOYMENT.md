@@ -38,16 +38,15 @@ Interpolations-Defaults definiert):
 
 - Port-Bindung **nur** `127.0.0.1:8080` (im LAN nicht erreichbar),
 - Wetter **ohne** Koordinaten → keine externen Anfragen (App voll nutzbar),
-- `SECRET_KEY` wird zur Laufzeit im Daten-Volume erzeugt (`/data/.secret_key`),
-- Host-Allowlist enthält `.ts.net` (passt zu `tailscale serve`).
+- `SECRET_KEY` wird zur Laufzeit im Daten-Volume erzeugt (`/data/.secret_key`).
 
 Optionale Anpassung: `.env` im Projektstamm anlegen (Vorlage:
 `.env.example`). Docker Compose liest `.env` automatisch und setzt die Werte
-per Interpolation in `compose.yaml`. Beispiel für Wetter + eigene Hosts:
+per Interpolation in `compose.yaml`. Beispiel für Wetter:
 
 ```bash
 cp .env.example .env
-nano .env    # WEATHER_LAT/WEATHER_LON setzen, ALLOWED_HOSTS anpassen
+nano .env    # WEATHER_LAT/WEATHER_LON setzen
 docker compose up -d --build
 ```
 
@@ -109,13 +108,6 @@ docker compose logs -f web
 docker compose logs -f weather-worker
 ```
 
-- `400 {"error": "Host nicht erlaubt."}`: der `Host`-Header der Anfrage
-  (Host oder IP in der Browser-URL, Port egal) steht nicht in
-  `ALLOWED_HOSTS`. Eintrag in `.env` ergänzen, z. B.
-  `ALLOWED_HOSTS=localhost,127.0.0.1,.ts.net,192.168.178.50`, dann
-  `docker compose up -d` (Container wird mit neuen Variablen neu erzeugt;
-  `restart` reicht nicht). Hinweis: Die Prüfung ist ein Host-Header-Gate
-  (DNS-Rebinding-Schutz), keine Zugangskontrolle – die App hat kein Login.
 - `failed to bind host port 127.0.0.1:8080: address already in use`: auf dem
   Host lauscht schon etwas auf 8080. Finden: `sudo ss -tlnp 'sport = :8080'`.
   Dann entweder den Konflikt-Dienst stoppen oder ODYSSEY auf einen freien
@@ -124,9 +116,11 @@ docker compose logs -f weather-worker
   `ODYSSEY_HOST_PORT=8081` eintragen. Danach `tailscale serve --bg 8081`.
 - Bind-Adresse ändern (z. B. LAN-Zugriff statt nur Host): in `.env`
   `ODYSSEY_BIND_IP=0.0.0.0` setzen, `docker compose up -d`. **Achtung:**
-  ohne Login wäre die App dann im gesamten LAN erreichbar;
-  `ALLOWED_HOSTS` ist kein Schutz davor. Empfohlen bleibt 127.0.0.1 +
-  `tailscale serve`.
+  ohne Login wäre die App dann im gesamten LAN erreichbar. Empfohlen
+  bleibt 127.0.0.1 + `tailscale serve`.
+- Hinweis Host-Header: Es gibt **keine** Host-Allowlist mehr (bewusste
+  Entscheidung des Betreibers für den privaten Betrieb). Jeder Host-Header
+  wird bedient; „Host nicht erlaubt." kann nicht mehr auftreten.
 - `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
   einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
 - Wetter bleibt alt: `docker compose logs weather-worker`; ohne

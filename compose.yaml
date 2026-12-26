@@ -42,9 +42,6 @@ services:
       # im Daten-Volume (/data/.secret_key). Für stabilen Betrieb über
       # Neustarts hinweg kann ein eigener Wert in .env gesetzt werden.
       SECRET_KEY: ${SECRET_KEY:-}
-      # Standard erlaubt Tailscale-Subdomains (.ts.net) – passt zu
-      # "tailscale serve". Für andere Hosts in .env überschreiben.
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,.ts.net}
       WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
       # Leere Koordinaten => KEINE externen Anfragen (App voll nutzbar).
       WEATHER_LAT: ${WEATHER_LAT:-}
@@ -61,7 +58,6 @@ services:
     environment:
       ODYSSEY_DB: /data/odyssey.db
       SECRET_KEY: ${SECRET_KEY:-}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,.ts.net}
       WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
       WEATHER_LAT: ${WEATHER_LAT:-}
       WEATHER_LON: ${WEATHER_LON:-}

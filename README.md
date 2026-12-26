@@ -60,12 +60,10 @@ docker compose up -d --build
 - Daten: benanntes Volume `odyssey-data` unter `/data`
 - Wetter-Worker: eigener Dienst (`flask weather-worker`), ohne Konfiguration
   im Ruhezustand (keine externen Anfragen)
-- Ohne `.env`: sichere Standardwerte; für Wetter/andere Hosts `.env` aus
+- Ohne `.env`: sichere Standardwerte; für Wetter `.env` aus
   `.env.example` anlegen (Compose liest sie automatisch).
 - Port 8080 auf dem Host belegt? `ODYSSEY_HOST_PORT=8081 docker compose
   up -d` (Container intern bleibt 8080; danach `tailscale serve --bg 8081`).
-- „Host nicht erlaubt." (400)? Der aufgerufene Host/die IP steht nicht in
-  `ALLOWED_HOSTS` – in `.env` ergänzen, dann `docker compose up -d`.
 - LAN-Zugriff statt nur Host? `ODYSSEY_BIND_IP=0.0.0.0` in `.env` setzen –
   Achtung: ohne Login dann im ganzen LAN erreichbar (docs/DEPLOYMENT.md).
 
@@ -85,7 +83,6 @@ starker Schlüssel erzeugt und im Datenverzeichnis persistiert.
 | --- | --- | --- |
 | `SECRET_KEY` | *(erzeugt)* | Flask-Session-Schlüssel |
 | `ODYSSEY_DB` | `data/odyssey.db` | SQLite-Datei (Container: `/data/odyssey.db`) |
-| `ALLOWED_HOSTS` | localhost/127.0.0.1 | Host-Allowlist; `.`-Präfix matcht Subdomains |
 | `WEATHER_ENABLED` | `true` | Wetter komplett abschaltbar |
 | `WEATHER_LAT` / `WEATHER_LON` | *(leer)* | Grobe Region (z. B. 48.41/9.06); ohne Werte keine Anfragen |
 | `WEATHER_LOCATION_NAME` | Mössingen | Anzeigename des Referenzorts |
@@ -119,6 +116,9 @@ Nutzerposition (nur die grobe Referenzregion).
   Kataloginhalt; Rückimport erhält `hidden`.
 - **Kein Service-Worker/Offline-Cache:** es wird keine Offline-Fähigkeit
   zugesagt (Pflichtenheft: „Keine Offline-Zusage").
+- **Keine Host-Allowlist:** die App bedient jeden Host-Header –
+  bewusste Entscheidung des Betreibers für den privaten Betrieb
+  (LAN/Tailnet); Abweichung vom Pflichtenheft, siehe CHANGELOG.
 
 ## Wetter-Attribution
 
@@ -145,7 +145,7 @@ geplante Dauer) gekennzeichnet.
 
 ```
 app/
-  __init__.py      App-Factory, Host-Prüfung, Fehler-Handler
+  __init__.py      App-Factory, Fehler-Handler
   config.py        Konfiguration aus Umgebung/.env
   db.py            Schema, Initialisierung
   store.py         DB-Zugriffsschicht (Runs, Sitzungen, Idempotenz, Cache)

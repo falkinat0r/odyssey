@@ -41,7 +41,7 @@ def make_payload(hours: int = 48, temp: float = 12.0, precip: int = 10, days: in
 def cfg_weather(tmp_path, **overrides) -> Config:
     defaults = dict(
         secret_key="t", secret_key_generated=False, db_path=tmp_path / "w.db",
-        allowed_hosts=("localhost",), weather_enabled=True, weather_lat=48.5,
+        weather_enabled=True, weather_lat=48.5,
         weather_lon=8.8, weather_location_name="Mössingen", port=8080,
     )
     defaults.update(overrides)

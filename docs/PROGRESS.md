@@ -13,7 +13,7 @@ Legende: ✔ fertig + getestet · ◐ fertig, Prüfung extern ausstehend · ✗ 
 ## Iteration 1 — Foundation und vertikaler Durchstich
 
 - ✔ App-Factory, Konfiguration (Umgebung/.env, kein festes Geheimnis),
-  Host-Allowlist, Fehler-Handler.
+  Fehler-Handler. (Host-Allowlist später auf Betreiber-Wunsch entfernt.)
 - ✔ SQLite-Schema (10 Tabellen) + Seed (nur bei Erstinitialisierung,
   `seeded`-Flag); Seed-Verteilung 30/3/3 getestet.
 - ✔ Engine als pure Funktion (injizierbare Zeit/Zufallsquelle).

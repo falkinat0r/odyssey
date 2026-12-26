@@ -11,7 +11,7 @@ bis V0.1abnahme `V0.x`, danach semantisch.
 - **Foundation:** App-Factory, Konfiguration aus Umgebung/`.env`
   (keine fest codierten Geheimnisse; `SECRET_KEY` wird sonst erzeugt und im
   Datenverzeichnis persistiert), SQLite-Schema mit Seed aus `quests.csv`
-  (36 Quests), Host-Allowlist, zentrale Fehlerbehandlung.
+  (36 Quests), zentrale Fehlerbehandlung.
 - **Engine:** pure Auswahllogik mit injizierbarer Zeit- und Zufallsquelle –
   Zeit-Modi (Kurz/Abenteuer/Tagesausflug), Tageszeit-Fenster (Europe/Berlin),
   Budget-/Ortsfilter, Sperrfristen (30 Tage/24 h), Themen-Balance,
@@ -65,6 +65,11 @@ bis V0.1abnahme `V0.x`, danach semantisch.
 - `compose.yaml`: Bind-Adresse per `ODYSSEY_BIND_IP` konfigurierbar
   (Default 127.0.0.1); Host-Port per `ODYSSEY_HOST_PORT`. Damit ist
   LAN-Zugriff ohne Hand-Editing der compose-Datei möglich (pull-sicher).
+- **Host-Allowlist (`ALLOWED_HOSTS`) entfernt** – auf explizite Anweisung
+  des Betreibers: die App bedient jeden Host-Header (privater
+  Single-User-Dienst im LAN/Tailnet). Damit entfällt der DNS-Rebinding-
+  Schutz; bewusste Abweichung vom Pflichtenheft (dort steht
+  „Host-Allowlist"). `ALLOWED_HOSTS` in `.env` wirkt nicht mehr.
 - `flask weather-fetch`: Exit-Code 0 bei „nicht konfiguriert" (gültiger
   Ruhezustand, damit der systemd-Timer nicht als fehlgeschlagen gilt);
   Exit-Code 1 nur bei wirklich fehlgeschlagenem Abruf.

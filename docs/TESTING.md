@@ -19,7 +19,7 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 
 | Modul | Tests | Schwerpunkt |
 | --- | --- | --- |
-| `test_smoke.py` | 5 | App startet, Schema, Seed 36 (30/3/3), Healthcheck, Host-Allowlist |
+| `test_smoke.py` | 5 | App startet, Schema, Seed 36 (30/3/3), Healthcheck, Host-Header ohne Prüfung (Allowlist entfernt) |
 | `test_engine.py` | 38 | Reproduzierbarkeit, Abnahmeptest 2 (sq001/sq022-Fixture), Zeitfenster, Modusgrenzen 120/121·240/241·720/721, Budget/Ort inklusiv, Sperrfristen 24 h/30 d (Grenzwert), Themen-Balance, Sonnenabstand 29/30/60/61, Sonnen-Dauer-Passung, Sommerzeitwechsel, Regen 59/60 %, Tageslicht, Leerer-Pool-Diagnosen |
 | `test_api.py` | 26 | Abnahmeptest 1 (erste Karte aus 36), Zustandsmaschine, Idempotenz (Replay), Doppeltipp, **parallele** Draws (3 Threads → höchstens eine offene Karte), Neustart-Persistenz, CSRF (403), Aktions-IDs (400), Sitzungsregeln (ordinal, 30 min, offener Karte hält Sitzung, erster Start), Filter-Persistenz, Reset nach Abschluss |
 | `test_csv.py` | 31 | Kopfzeile exakt/Reihenfolge, BOM, Kodierung, Größe/Zeilenlimits, ID-Muster, Textlimits, Formelzeichen, Enums, Duplikate, Quoting, Vorschau-Zählung, transaktionales Upsert, Token einmalig, Katalogkonflikt, Alles-oder-nichts, > 720 min Altimport, hidden/Round-Trip, Seed |

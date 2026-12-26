@@ -13,9 +13,6 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Hosts, die ohne explizite Konfiguration erlaubt sind (nur Entwicklung).
-_DEV_HOSTS = ("localhost", "127.0.0.1", "[::1]", "test")
-
 
 def load_dotenv(path: Path | None = None) -> None:
     """Minimale ``.env``-Einbindung ohne externe Abhängigkeit.
@@ -89,7 +86,6 @@ class Config:
     secret_key: str
     secret_key_generated: bool
     db_path: Path
-    allowed_hosts: tuple[str, ...]
     weather_enabled: bool
     weather_lat: float | None
     weather_lon: float | None
@@ -116,12 +112,6 @@ def load_config() -> Config:
 
     secret_key, generated = _resolve_secret_key(db_path)
 
-    hosts_raw = os.environ.get("ALLOWED_HOSTS", "").strip()
-    if hosts_raw:
-        allowed_hosts = tuple(h.strip().lower() for h in hosts_raw.split(",") if h.strip())
-    else:
-        allowed_hosts = _DEV_HOSTS
-
     lat = _env_float("WEATHER_LAT")
     lon = _env_float("WEATHER_LON")
     if lat is not None and not -90.0 <= lat <= 90.0:
@@ -133,32 +123,9 @@ def load_config() -> Config:
         secret_key=secret_key,
         secret_key_generated=generated,
         db_path=db_path,
-        allowed_hosts=allowed_hosts,
         weather_enabled=_env_bool("WEATHER_ENABLED", True),
         weather_lat=lat,
         weather_lon=lon,
         weather_location_name=os.environ.get("WEATHER_LOCATION_NAME", "").strip() or "Mössingen",
         port=int(os.environ.get("PORT", "8080") or 8080),
     )
-
-
-def host_allowed(host_header: str | None, allowed_hosts: tuple[str, ...]) -> bool:
-    """Prüft den Host-Allowlist-Eintrag (ohne Portvergleich, Groß-/Kleinschreibung egal).
-
-    Ein Eintrag mit führendem Punkt (z. B. ``.ts.net``) matcht alle Subdomains.
-    """
-    if not host_header:
-        return False
-    host = host_header.strip().lower()
-    if host.startswith("[") and "] " in host:  # defensiv, sollte nicht vorkommen
-        host = host.split("]")[0] + "]"
-    if ":" in host and not host.startswith("["):
-        host = host.rsplit(":", 1)[0]
-    for entry in allowed_hosts:
-        entry = entry.lower()
-        if entry.startswith("."):
-            if host.endswith(entry) or host == entry[1:]:
-                return True
-        elif host == entry:
-            return True
-    return False

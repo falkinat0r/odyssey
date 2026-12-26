@@ -1,7 +1,7 @@
 """ODYSSEY – App-Factory und Grundverkabelung.
 
 Zuständig für: Konfiguration, Datenbankinitialisierung (Schema + Seed),
-Blueprint-Registrierung, CSRF/Host-Prüfung, Fehlerbehandlung und CLI.
+Blueprint-Registrierung, CSRF, Fehlerbehandlung und CLI.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from flask import Flask, g, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from . import csvio, db
-from .config import Config, host_allowed, load_config
+from .config import Config, load_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SEED_PATH = BASE_DIR / "quests.csv"
@@ -91,12 +91,6 @@ def create_app(config: Config | None = None) -> Flask:
     from .cli import register_cli
 
     register_cli(app)
-
-    @app.before_request
-    def _check_host():
-        if not host_allowed(request.host, cfg.allowed_hosts):
-            return jsonify({"error": {"code": 400, "message": "Host nicht erlaubt."}}), 400
-        return None
 
     @app.teardown_appcontext
     def _close_db(_exc):

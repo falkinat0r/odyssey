@@ -34,6 +34,8 @@ def test_seed_verteilt_30_3_3(db_conn):
     assert (kurz, abenteuer, tagesausflug) == (30, 3, 3)
 
 
-def test_host_allowlist(app):
-    response = app.test_client().get("/", headers={"Host": "boeses-host.example"})
-    assert response.status_code == 400
+def test_jeder_host_header_wird_akzeptiert(app):
+    """Die Host-Allowlist wurde auf Betreiber-Wunsch entfernt (privater
+    Single-User-Dienst im Tailnet/LAN): Jeder Host-Header wird bedient."""
+    response = app.test_client().get("/", headers={"Host": "beliebiger-host.example"})
+    assert response.status_code == 200

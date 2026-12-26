@@ -21,7 +21,6 @@ def make_config(tmp_path: Path, **overrides) -> Config:
         secret_key="test-secret-key",
         secret_key_generated=False,
         db_path=tmp_path / "odyssey.db",
-        allowed_hosts=("localhost", "127.0.0.1", "[::1]", "test"),
         weather_enabled=False,
         weather_lat=None,
         weather_lon=None,
