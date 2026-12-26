@@ -105,29 +105,49 @@ def _require_action_id() -> str:
 
 
 def _wants_json() -> bool:
-    return (
-        request.headers.get("X-Requested-With") == "fetch"
-        or request.is_json
-        or "application/json" in request.accept_mimetypes
-    )
+    """Nur echte JSON-Abrufe als solche erkennen.
+
+    BUG-007: Ein browserübliches Accept (``text/html, …, */*;q=0.8``) würde
+    über den Wildcard sonst JEDES Formular-POST als JSON klassifizieren –
+    der No-JS-Pfad hätte dann rohes JSON statt Redirect+Flash erhalten.
+    Maßgeblich ist daher der explizite Vorrang von application/json
+    gegenüber text/html (Fetch-Clients senden beides explizit).
+    """
+    if request.headers.get("X-Requested-With") == "fetch":
+        return True
+    if request.is_json:
+        return True
+    accept = request.accept_mimetypes
+    return accept["application/json"] > accept["text/html"] and accept["application/json"] > 0
+
+
+def _stash_pending(payload: dict) -> None:
+    """Zwischenzustände für den nächsten Seitenaufruf sichern.
+
+    Gilt für BEIDE Antwortpfade (JSON und Formular/Redirect): sonstgingen
+    Empty-State und Abschlussbestätigung beim anschließenden Reload verloren
+    (der Reload ist ein normales GET, die Session trägt den Zustand).
+    - ``pending_empty``/``pending_confirmation`` bleiben bis zur nächsten
+      Nutzeraktion bestehen (Reload-sicher),
+    - ``pending_message``/``pending_undo_hide`` sind einmalig.
+    """
+    if payload.get("confirmation"):
+        session["pending_confirmation"] = payload["confirmation"]
+    if payload.get("empty_pool") and not payload.get("run"):
+        # Nur ohne offene Karte: mit offener Karte bleibt die Erklärung
+        # vorübergehend (empty-hint unter der Karte).
+        session["pending_empty"] = payload["empty_pool"]
+    if payload.get("message"):
+        session["pending_message"] = payload["message"]
+    if payload.get("undo_hide"):
+        session["pending_undo_hide"] = payload["undo_hide"]
 
 
 def _respond(payload: dict, status: int = 200):
     """JSON für Fetch, Redirect für Formulare (No-JS-Pfad)."""
+    _stash_pending(payload)
     if _wants_json():
         return jsonify(payload), status
-    flash_key = None
-    if payload.get("confirmation"):
-        flash_key = "flash_confirmation"
-    elif payload.get("message") or payload.get("empty_pool") or payload.get("undo_hide"):
-        flash_key = "flash_message"
-    if flash_key:
-        session[flash_key] = {
-            "confirmation": payload.get("confirmation"),
-            "message": payload.get("message"),
-            "empty_pool": payload.get("empty_pool"),
-            "undo_hide": payload.get("undo_hide"),
-        }
     return redirect(url_for("odyssey.index"))
 
 
@@ -197,22 +217,29 @@ def build_state(conn: sqlite3.Connection, consume_flash: bool = False) -> dict:
     if open_run is not None:
         state["view"] = "started" if open_run["status"] == "started" else "offered"
         state["run"] = _run_view(open_run)
-    if consume_flash:
-        flash = session.pop("flash_message", None)
-        if flash:
-            if flash.get("confirmation"):
-                state["confirmation"] = flash["confirmation"]
-                state["view"] = "confirmed"
-            else:
-                if flash.get("message"):
-                    state["message"] = flash["message"]
-                if flash.get("empty_pool") and open_run is None:
-                    state["view"] = "empty"
-                    state["empty_pool"] = flash["empty_pool"]
-                elif flash.get("empty_pool"):
-                    state["empty_pool"] = flash["empty_pool"]
-                if flash.get("undo_hide"):
-                    state["undo_hide"] = flash["undo_hide"]
+
+    # Session-Slots: once-queries for messages/re-display, persistent
+    # until action for empty state and completion confirmation. With an open
+    # card, the card takes precedence (persistent views only when idle).
+    consume = consume_flash
+    confirmation = session.get("pending_confirmation")
+    empty_pool = session.get("pending_empty")
+    if consume:
+        message = session.pop("pending_message", None)
+        undo_hide = session.pop("pending_undo_hide", None)
+    else:
+        message = session.get("pending_message")
+        undo_hide = session.get("pending_undo_hide")
+    if confirmation is not None and open_run is None:
+        state["view"] = "confirmed"
+        state["confirmation"] = confirmation
+    elif empty_pool is not None and open_run is None:
+        state["view"] = "empty"
+        state["empty_pool"] = empty_pool
+    if message:
+        state["message"] = message
+    if undo_hide:
+        state["undo_hide"] = undo_hide
     return state
 
 
@@ -283,7 +310,7 @@ def draw():
 
     replay = store.get_action(conn, action_id)
     if replay is not None:
-        return jsonify(replay)
+        return _respond(replay)
 
     now = utc_now()
     open_run = store.get_open_run(conn)
@@ -338,6 +365,9 @@ def draw():
             if open_run is not None:
                 store.skip_run(conn, open_run["id"], now)
             store.create_run(conn, result.quest, session_row["id"], now, context=context)
+            # Erfolgliche Ziehung bestaetigt/verwirft Zwischenzustände.
+            session.pop("pending_empty", None)
+            session.pop("pending_confirmation", None)
             state = build_state(conn)
             store.store_action(conn, action_id, "/draw", state, now)
     except sqlite3.IntegrityError:
@@ -361,7 +391,7 @@ def _run_action(run_id: str, action: str):
 
     replay = store.get_action(conn, action_id)
     if replay is not None:
-        return jsonify(replay)
+        return _respond(replay)
 
     run = store.get_run(conn, run_id)
     if run is None:
@@ -376,6 +406,7 @@ def _run_action(run_id: str, action: str):
                 if not store.start_run(conn, run_id, now):
                     raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
                 store.record_first_start(conn, run["session_id"], run["ordinal"])
+                session.pop("pending_empty", None)
                 state = build_state(conn)
                 store.store_action(conn, action_id, f"/runs/{run_id}/start", state, now)
                 return _respond(state)
@@ -409,6 +440,7 @@ def _run_action(run_id: str, action: str):
                 if not store.abort_run(conn, run_id, now):
                     raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
                 store.reset_mode_time(conn)
+                session.pop("pending_empty", None)
                 state = build_state(conn)
                 state["message"] = "Quest abgebrochen – keine XP."
                 store.store_action(conn, action_id, f"/runs/{run_id}/abort", state, now)
@@ -420,6 +452,7 @@ def _run_action(run_id: str, action: str):
                 if not store.hide_run(conn, run_id, now):
                     raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
                 store.set_quest_hidden(conn, run["quest_id"], True)
+                session.pop("pending_empty", None)
                 state = build_state(conn)
                 quest = store.get_quest(conn, run["quest_id"])
                 state["message"] = "Quest dauerhaft ausgeblendet."
@@ -464,7 +497,7 @@ def unhide(quest_id: str):
 
     replay = store.get_action(conn, action_id)
     if replay is not None:
-        return jsonify(replay)
+        return _respond(replay)
 
     quest = store.get_quest(conn, quest_id)
     if quest is None:
@@ -472,6 +505,7 @@ def unhide(quest_id: str):
     now = utc_now()
     with conn:
         store.set_quest_hidden(conn, quest_id, False)
+        session.pop("pending_empty", None)
         state = build_state(conn)
         state["message"] = f"„{quest['titel']}“ wieder eingeblendet."
         store.store_action(conn, action_id, f"/unhide/{quest_id}", state, now)
@@ -490,7 +524,7 @@ def update_settings():
 
     replay = store.get_action(conn, action_id)
     if replay is not None:
-        return jsonify(replay)
+        return _respond(replay)
 
     payload_in = _request_payload()
     fields = {key: payload_in[key] for key in ("mode", "max_minutes", "budget", "ort") if key in payload_in}
@@ -500,11 +534,36 @@ def update_settings():
         now = utc_now()
         with conn:
             settings = store.update_settings(conn, fields)
+            # Geänderte Filter machen einen alten Empty-State unbrauchbar.
+            session.pop("pending_empty", None)
             payload = {"settings": settings, "saved": True}
             store.store_action(conn, action_id, "/settings", payload, now)
     except ValueError as exc:
         return jsonify({"error": {"code": "invalid_settings", "message": str(exc)}}), 400
     return _respond(payload)
+
+
+@bp.post("/dismiss-confirmation")
+def dismiss_confirmation():
+    """Bestätigung nach Quest-Abschluss vom Nutzer bestätigen und schließen.
+
+    Die Bestätigung bleibt (reload-sicher) sichtbar, bis sie hier explizit
+    verworfen wird oder eine neue Ziehung startet.
+    """
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return _respond(replay)
+
+    session.pop("pending_confirmation", None)
+    now = utc_now()
+    with conn:
+        state = build_state(conn)
+        store.store_action(conn, action_id, "/dismiss-confirmation", state, now)
+    return _respond(state)
 
 
 # ---------------------------------------------------------------------------
@@ -616,7 +675,9 @@ def _manage_toggle(quest_id: str, field: str):
     conn = get_db()
     replay = store.get_action(conn, action_id)
     if replay is not None:
-        return jsonify(replay)
+        if _wants_json():
+            return jsonify(replay)
+        return redirect(url_for("odyssey.manage"))
     quest = store.get_quest(conn, quest_id)
     if quest is None:
         abort(404, description="Quest nicht gefunden.")

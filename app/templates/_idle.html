@@ -60,6 +60,9 @@
           </label>
         </div>
       </fieldset>
+
+      {# Ohne JavaScript ist dieser Button der einzige Weg, Filter zu übernehmen. #}
+      <button type="submit" class="btn btn-secondary filters-apply">Filter übernehmen</button>
     </form>
 
     <form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance class="reset-form">

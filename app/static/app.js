@@ -5,8 +5,10 @@
  *    ("Nach bestätigter Transaktion aus Serverstand rendern"),
  *  - Filteränderungen sofort per POST /settings sichern (Queue; die
  *    Ziehung wartet auf offene Änderungen),
- *  - Netzwerkfehler als "Nicht gespeichert · Erneut versuchen" melden und
- *    Retries mit DERSelben Aktions-ID ausführen,
+ *  - Netzwerkfehler als "Nicht gespeichert · Erneut versuchen" melden;
+ *    fehlgeschlagene Schritte (Filter + Aktion) überleben den Reload über
+ *    sessionStorage und lassen sich mit DERSelben Aktions-IDs wiederholen
+ *    (Idempotenz schützt doppelt),
  *  - bei unklarem Ausgang den Serverstand neu laden.
  * Ohne JavaScript bleiben alle Formulare voll funktionsfähig.
  */
@@ -17,6 +19,8 @@
   var csrfToken = meta ? meta.content : "";
   var toast = document.getElementById("toast");
   var toastTimer = null;
+  var RETRY_KEY = "odyssey-retry";
+  var RETRY_MAX_AGE_MS = 120000; // höchstens 2 Minuten alt
 
   function newActionId() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -78,6 +82,73 @@
     return fallback;
   }
 
+  /* --- Persistenz fehlgeschlagener Schritte über den Reload hinweg --------- */
+
+  function rememberRetry(action) {
+    try {
+      sessionStorage.setItem(
+        RETRY_KEY,
+        JSON.stringify({
+          ts: Date.now(),
+          settings: unsavedSettings.slice(),
+          action: action || null,
+        })
+      );
+    } catch (e) {
+      /* sessionStorage blockiert? Dann geht der Retry-Plan verloren –
+         der Nutzer sieht den Serverstand nach dem Reload. */
+    }
+  }
+
+  function takeRetry() {
+    try {
+      var raw = sessionStorage.getItem(RETRY_KEY);
+      if (!raw) return null;
+      sessionStorage.removeItem(RETRY_KEY);
+      var data = JSON.parse(raw);
+      if (!data || Date.now() - (data.ts || 0) > RETRY_MAX_AGE_MS) return null;
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function runRetryPlan(plan) {
+    var chain = Promise.resolve();
+    (plan.settings || []).forEach(function (body) {
+      chain = chain.then(function () {
+        return postAction("/settings", body).then(function (result) {
+          if (result.status >= 200 && result.status < 300) {
+            removeUnsaved(body);
+          }
+        });
+      });
+    });
+    if (plan.action) {
+      chain = chain.then(function () {
+        return postAction(plan.action.path, plan.action.body);
+      });
+    }
+    return chain
+      .then(function () {
+        window.location.reload();
+      })
+      .catch(function () {
+        showToast("Wiederholen fehlgeschlagen. Bitte erneut versuchen.", null, null);
+      });
+  }
+
+  var pendingRetry = takeRetry();
+  if (pendingRetry) {
+    showToast(
+      "Letzte Änderung wurde nicht gespeichert.",
+      "Wiederholen",
+      function () {
+        runRetryPlan(pendingRetry);
+      }
+    );
+  }
+
   /* --- Formular-Absendung (fetch + Reload bei Erfolg) ---------------------- */
 
   function formBody(form) {
@@ -91,7 +162,22 @@
     return body;
   }
 
+  /* Doppelklick-Schutz: eine Formulardaten wird pro Absendung nur einmal
+     losschicken; der Server schützt zusätzlich über action_id (Replay). */
+  function setFormBusy(form, busy) {
+    if (!form) return;
+    if (busy) {
+      form.setAttribute("data-submitting", "1");
+    } else {
+      form.removeAttribute("data-submitting");
+    }
+    var buttons = form.querySelectorAll("button[type=submit]");
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
+  }
+
   function submitForm(form) {
+    if (form.getAttribute("data-submitting")) return; // läuft bereits
+    setFormBusy(form, true);
     var path = form.getAttribute("action") || form.action;
     var body = formBody(form); // action_id bleibt bei Retries identisch
     postAction(path, body)
@@ -100,6 +186,7 @@
           window.location.reload(); // Serverstand rendern
           return;
         }
+        setFormBusy(form, false);
         var message = errorMessage(result, "Aktion fehlgeschlagen.");
         if (result.status === 409) {
           // Konflikt: Serverstand ist maßgeblich → neu laden.
@@ -113,11 +200,10 @@
         });
       })
       .catch(function () {
-        // Unklarer Ausgang (Netzwerk/Timeout): Retry mit derselben
-        // Aktions-ID und Serverstand neu laden.
-        showToast("Nicht gespeichert · Erneut versuchen", "Erneut versuchen", function () {
-          submitForm(form);
-        });
+        // Unklarer Ausgang (Netzwerk/Timeout): Retry-Plan (Filter + Aktion)
+        // sichern, mit derselben Aktions-ID wiederholbar, Serverstand laden.
+        setFormBusy(form, false);
+        rememberRetry({ path: path, body: body });
         window.location.reload();
       });
   }
@@ -126,10 +212,27 @@
     var form = event.target;
     if (!form || !form.matches || !form.matches("form[data-js-enhance]")) return;
     event.preventDefault();
+    if (form.getAttribute("data-submitting")) return;
     var path = form.getAttribute("action") || "";
     if (path.indexOf("/draw") !== -1) {
       // Ziehung wartet auf offene Filteränderungen.
       settingsQueue.then(function () {
+        // BUG-006: Ist eine Filteränderung fehlgeschlagen und wurde nie
+        // gespeichert, darf die Ziehung nicht unbemerkt mit alten Filtern
+        // laufen – erst speichern lassen, dann ziehen.
+        if (settingsSave.failed && unsavedSettings.length) {
+          var failedBody = unsavedSettings[unsavedSettings.length - 1];
+          showToast(
+            "Filteränderung wurde nicht gespeichert – die Ziehung wurde nicht ausgeführt.",
+            "Speichern und ziehen",
+            function () {
+              queueSettings(failedBody).then(function (saved) {
+                if (saved) submitForm(form);
+              });
+            }
+          );
+          return;
+        }
         submitForm(form);
       });
     } else {
@@ -141,20 +244,40 @@
 
   var settingsQueue = Promise.resolve();
 
+  /* Speicherzustand der Filter: failed := die letzte Änderung wurde nie
+     erfolgreich gespeichert; unsavedSettings := noch nicht gesicherte bodies
+     (in Reihenfolge), die der Retry-Plan erneut senden darf. */
+  var settingsSave = { failed: false };
+  var unsavedSettings = [];
+
+  function removeUnsaved(body) {
+    var index = unsavedSettings.indexOf(body);
+    if (index !== -1) unsavedSettings.splice(index, 1);
+    if (!unsavedSettings.length) settingsSave.failed = false;
+  }
+
   function queueSettings(body) {
+    if (unsavedSettings.indexOf(body) === -1) unsavedSettings.push(body);
     settingsQueue = settingsQueue
       .then(function () {
         return postAction("/settings", body).then(function (result) {
-          if (result.status >= 400) {
-            var message = errorMessage(result, "Filteränderung fehlgeschlagen.");
-            showToast("Nicht gespeichert · " + message, "Erneut versuchen", function () {
-              queueSettings(body);
-            });
+          if (result.status >= 200 && result.status < 300) {
+            removeUnsaved(body);
+            return true;
           }
+          settingsSave.failed = true;
+          var message = errorMessage(result, "Filteränderung fehlgeschlagen.");
+          showToast("Nicht gespeichert · " + message, "Erneut versuchen", function () {
+            queueSettings(body);
+          });
+          return false;
         });
       })
       .catch(function () {
-        /* Fehler sind bereits gemeldet; Queue bleibt funnelfähig. */
+        /* Netzwerkfehler: als nicht gespeichert markieren (der Ziehungspfad
+         bzw. der Retry-Plan meldet/es sichert), Queue bleibt funktionsfähig. */
+        settingsSave.failed = true;
+        return false;
       });
     return settingsQueue;
   }

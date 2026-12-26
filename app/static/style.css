@@ -668,6 +668,14 @@ body {
   flex-wrap: wrap;
 }
 
+/* BUG-001: Die Author-Regel „display: flex" oben überschrieb die UA-Regel
+   „[hidden] { display: none }" – der leere Toast-Balken blieb unten stehen.
+   hidden muss immer gewinnen, auch gegen die eigene Display-Regel. */
+.toast[hidden],
+#toast[hidden] {
+  display: none !important;
+}
+
 .toast--info {
   border-left: 3px solid var(--accent);
 }

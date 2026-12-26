@@ -1,4 +1,5 @@
-{# Kurze Bestätigung nach Abschluss – XP und ggf. ein Erfolg. Keine Modal-Show. #}
+{# Kurze Bestätigung nach Abschluss – XP und ggf. ein Erfolg. Keine Modal-Show.
+   Bleibt reload-sicher sichtbar, bis der Nutzer „Weiter“ bestätigt. #}
 <section class="confirmation" aria-live="polite">
   <p class="confirmation-kicker">
     <svg class="icon icon--accent" aria-hidden="true"><use href="#i-check"></use></svg>
@@ -8,10 +9,15 @@
   {% for achievement in state.confirmation.achievements %}
     <p class="confirmation-achievement">Erfolg freigeschaltet: <strong>{{ achievement.name }}</strong></p>
   {% endfor %}
+  <form method="post" action="{{ url_for('odyssey.dismiss_confirmation') }}" data-js-enhance>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+    <button type="submit" class="btn btn-primary">Weiter</button>
+  </form>
   <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
-    <button type="submit" class="btn btn-primary">Noch eine Sidequest</button>
+    <button type="submit" class="btn btn-secondary">Noch eine Sidequest</button>
   </form>
   <p class="confirmation-sub">
     <a href="{{ url_for('odyssey.history') }}">Im Verlauf ansehen</a>

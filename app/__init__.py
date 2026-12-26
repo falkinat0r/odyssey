@@ -28,12 +28,18 @@ _HTTP_MESSAGES = {
 
 
 def _wants_json() -> bool:
+    """Fehlerseiten als JSON oder HTML rendern – siehe views._wants_json
+    (Wildcard-Accept browserüblicher Formulare zählt nicht als JSON)."""
     try:
         if request.headers.get("X-Requested-With") == "fetch":
             return True
         if request.is_json:
             return True
-        return "application/json" in request.accept_mimetypes
+        accept = request.accept_mimetypes
+        return (
+            accept["application/json"] > accept["text/html"]
+            and accept["application/json"] > 0
+        )
     except Exception:
         return False
 

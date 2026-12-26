@@ -8,6 +8,7 @@ Sitzungsregeln (ordinal, 30-Minuten-Regel, erster Start je Sitzung).
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import uuid
@@ -413,6 +414,157 @@ def test_erster_start_wird_je_sitzung_gespeichert(client, db_conn):
     # Zweiter Start in derselben Sitzung überschreibt die Pilot-Kartenummer nicht
     second = post_json(client, "/draw", token)  # 409: laufende Quest
     assert second.status_code == 409
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 P0: Browser-Formulare (No-JS-Pfad) dürfen nie als JSON gelten
+# ---------------------------------------------------------------------------
+
+_BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+
+
+def test_browser_formular_post_ist_kein_json_request(client):
+    """BUG-007: Ein browserübliches Accept (mit */*-Wildcard) darf ein
+    Formular-POST nicht als JSON-Anfrage klassifizieren – der No-JS-Pfad
+    muss Redirect (und damit die gerenderte Seite) erhalten."""
+    token = csrf_from_page(client)
+    response = client.post(
+        "/settings",
+        data={
+            "csrf_token": token,
+            "action_id": uuid.uuid4().hex,
+            "mode": "kurz",
+            "max_minutes": "",
+            "budget": "",
+            "ort": "drinnen",
+        },
+        headers={"Accept": _BROWSER_ACCEPT},
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/")
+    # Der Folgetermin muss die HTML-Seite sein, kein JSON
+    follow = client.get("/")
+    assert follow.status_code == 200
+    assert "text/html" in follow.headers["Content-Type"]
+
+
+def test_replay_eines_formular_posts_bleibt_im_formularpfad(client):
+    """Auch ein Replay (derselbe action_id) darf einen Browser-POST nicht
+    überraschend in ein JSON-Antwort-Ding verwandeln."""
+    token = csrf_from_page(client)
+    action_id = uuid.uuid4().hex
+    data = {"csrf_token": token, "action_id": action_id, "ort": "egal"}
+    headers = {"Accept": _BROWSER_ACCEPT}
+    first = client.post("/settings", data=data, headers=headers)
+    assert first.status_code == 302
+    replay = client.post("/settings", data=data, headers=headers)
+    assert replay.status_code == 302
+
+
+def test_fehlerseite_im_browser_kontext_als_html(client):
+    """403 für einen Browser-Formular-POST ohne CSRF: gerenderte Fehlerseite,
+    kein JSON-Blob."""
+    csrf_from_page(client)
+    response = client.post(
+        "/draw",
+        data={"action_id": uuid.uuid4().hex},
+        headers={"Accept": _BROWSER_ACCEPT},
+    )
+    assert response.status_code == 403
+    assert "text/html" in response.headers["Content-Type"]
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 P0: Zwischenzustände überleben den Reload (Session-Slots)
+# ---------------------------------------------------------------------------
+
+def test_empty_zustand_ueberlebt_reload(empty_catalog, client, db_conn):
+    """BUG-002: view=empty darf beim anschließenden Neuladen nicht verloren
+    gehen – der Server hält den Zustand in der Session, bis der Nutzer
+    handelt (erfolgreiche Ziehung, Filteränderung, Kartenaktion)."""
+    insert_quest(db_conn, quest_id="t1", minuten=150)  # passt nicht in „Kurz“
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token)
+    assert draw.get_json()["view"] == "empty"
+
+    # Reload (normales GET, wie window.location.reload() in app.js)
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-view="empty"' in html
+    # Auch ein zweiter Reload behält den Zustand
+    html2 = client.get("/").get_data(as_text=True)
+    assert 'data-view="empty"' in html2
+
+
+def test_filteraenderung_entfernt_empty_zustand(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t1", minuten=150)
+    token = csrf_from_page(client)
+    post_json(client, "/draw", token)
+    assert client.get("/").get_data(as_text=True).find('data-view="empty"') != -1
+
+    post_json(client, "/settings", token, mode="abenteuer")
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-view="idle"' in html
+
+
+def test_abschluss_bestaehtigung_ueberlebt_reload_und_wird_bestatigt(client, db_conn):
+    """BUG-004: Die XP-Bestätigung muss zuverlässig sichtbar bleiben, bis
+    der Nutzer sie bestätigt („Weiter“) oder eine neue Quest zieht."""
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token)
+    run_id = draw.get_json()["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    done = post_json(client, f"/runs/{run_id}/done", token)
+    assert done.get_json()["view"] == "confirmed"
+
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-view="confirmed"' in html
+    assert "Quest abgeschlossen" in html
+    assert re.search(r"\+\d+ XP", html), "XP-Anzeige in der Bestätigung fehlt."
+
+    dismiss = post_json(client, "/dismiss-confirmation", token)
+    assert dismiss.status_code == 200
+    assert dismiss.get_json()["view"] == "idle"
+    html2 = client.get("/").get_data(as_text=True)
+    assert 'data-view="idle"' in html2
+    assert "Quest abgeschlossen" not in html2
+
+
+def test_neue_ziehung_bestaetigt_bestehende_bestatigung(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token)
+    run_id = draw.get_json()["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    post_json(client, f"/runs/{run_id}/done", token)
+    assert client.get("/").get_data(as_text=True).find('data-view="confirmed"') != -1
+
+    again = post_json(client, "/draw", token)
+    assert again.get_json()["view"] == "offered"
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-view="offered"' in html
+
+
+def test_abbruch_meldung_ueberlebt_reload(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token)
+    run_id = draw.get_json()["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    abort = post_json(client, f"/runs/{run_id}/abort", token)
+    assert abort.get_json()["view"] == "idle"
+
+    html = client.get("/").get_data(as_text=True)
+    assert "Quest abgebrochen" in html
+    # Nachricht ist einmalig: nach dem nächsten Laden nicht mehr da
+    html2 = client.get("/").get_data(as_text=True)
+    assert "Quest abgebrochen" not in html2
+
+
+def test_dismiss_ohne_csrf_403(client):
+    response = client.post(
+        "/dismiss-confirmation",
+        json={"action_id": uuid.uuid4().hex},
+        headers={"X-Requested-With": "fetch"},
+    )
+    assert response.status_code == 403
 
 
 # ---------------------------------------------------------------------------
