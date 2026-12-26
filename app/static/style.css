@@ -21,6 +21,10 @@
   --muted: #68716b;
   --primary: #245443;
   --primary-deep: #173d30;
+  /* Text-/Icon-Farbe in Primary-Optik: hell = wie --primary; dunkel ein
+     helleres Grün, damit Text auf Surface/Tint >= 4,5:1 bleibt
+     (--primary als Textfarbe würde dunkel nur ~2,1–2,6:1 liefern). */
+  --primary-text: #245443;
   --primary-ink: #faf9f6;
   --primary-tint: rgba(36, 84, 67, 0.08);
   --gold: #c39a57;
@@ -60,6 +64,7 @@
     --muted: #9aa39d;
     --primary: #2f6b56;
     --primary-deep: #245443;
+    --primary-text: #6bab92;
     --primary-ink: #f4f6f4;
     --primary-tint: rgba(94, 158, 133, 0.14);
     --gold: #cda668;
@@ -110,7 +115,7 @@ body {
 }
 
 .icon--accent {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .icon--gold {
@@ -124,7 +129,7 @@ body {
 /* --- Fokus (sichtbar) ---------------------------------------------------- */
 
 :focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--primary-text);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -261,7 +266,7 @@ body {
 }
 
 .nav-item[aria-current="page"] {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .nav-item[aria-current="page"]::before {
@@ -273,7 +278,7 @@ body {
   width: 28px;
   height: 3px;
   border-radius: 0 0 3px 3px;
-  background: var(--primary);
+  background: var(--primary-text);
 }
 
 /* Der Inhalt endet über der fixen Leiste. */
@@ -348,8 +353,8 @@ body {
 
 .btn-secondary {
   background: transparent;
-  color: var(--primary);
-  border: 1.5px solid var(--primary);
+  color: var(--primary-text);
+  border: 1.5px solid var(--primary-text);
   width: auto;
   min-height: 48px;
   font-size: 0.95rem;
@@ -390,8 +395,8 @@ body {
 }
 
 .text-button:hover {
-  color: var(--primary);
-  text-decoration-color: var(--primary);
+  color: var(--primary-text);
+  text-decoration-color: var(--primary-text);
 }
 
 .text-button--muted {
@@ -491,17 +496,17 @@ body {
 .chip--count {
   background: var(--primary-tint);
   border-color: transparent;
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .chip--count .icon {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .chip--new {
   background: var(--primary-tint);
   border-color: transparent;
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .chip--changed {
@@ -707,7 +712,7 @@ body {
 }
 
 .segment input:focus-visible + .segment-label {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--primary-text);
   outline-offset: 2px;
 }
 
@@ -748,7 +753,7 @@ body {
 }
 
 .field-input:focus {
-  border-color: var(--primary);
+  border-color: var(--primary-text);
   outline: none;
   box-shadow: 0 0 0 3px var(--primary-tint);
 }
@@ -773,7 +778,7 @@ body {
 .check-field input {
   width: 20px;
   height: 20px;
-  accent-color: var(--primary);
+  accent-color: var(--primary-text);
   flex: none;
 }
 
@@ -785,7 +790,7 @@ body {
   gap: 8px;
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text);
   min-height: 24px;
 }
 
@@ -847,7 +852,7 @@ body {
   height: 48px;
   border-radius: 14px;
   background: var(--primary-tint);
-  color: var(--primary);
+  color: var(--primary-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -939,7 +944,7 @@ body {
   font-family: var(--font-mono);
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-text);
   letter-spacing: 0.02em;
 }
 
@@ -989,7 +994,7 @@ body {
   margin: 0;
   font-size: 2rem;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-text);
   letter-spacing: -0.01em;
 }
 
@@ -1051,7 +1056,7 @@ body {
 .empty-next {
   margin: 0;
   font-size: 0.9rem;
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 600;
 }
 
@@ -1094,7 +1099,7 @@ body {
 .empty-hint-next {
   margin: 0 0 6px;
   font-size: 0.85rem;
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 600;
 }
 
@@ -1127,7 +1132,7 @@ body {
 }
 
 .toast--info {
-  border-left: 3px solid var(--primary);
+  border-left: 3px solid var(--primary-text);
 }
 
 .toast--error {
@@ -1137,8 +1142,8 @@ body {
 .toast-retry {
   margin-left: auto;
   background: none;
-  border: 1.5px solid var(--primary);
-  color: var(--primary);
+  border: 1.5px solid var(--primary-text);
+  color: var(--primary-text);
   border-radius: var(--radius-sm);
   min-height: 40px;
   padding: 0 14px;
@@ -1264,7 +1269,7 @@ body {
 }
 
 .history-item--done .history-status {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .history-date {
@@ -1313,7 +1318,7 @@ body {
 .xp-bar-fill {
   height: 100%;
   width: calc(var(--xp, 0) * 1%);
-  background: var(--primary);
+  background: var(--primary-text);
   border-radius: 999px;
   transition: width 0.4s ease;
 }
