@@ -68,8 +68,9 @@ def create_app(config: Config | None = None) -> Flask:
 
     if cfg.secret_key_generated:
         app.logger.warning(
-            "SECRET_KEY nicht gesetzt – es wurde ein neuer Schlüssel erzeugt und im "
-            "Datenverzeichnis persistiert ( data/.secret_key )."
+            "SECRET_KEY nicht gesetzt – es wurde ein neuer Schlüssel erzeugt und "
+            "im Datenverzeichnis persistiert (%s).",
+            cfg.db_path.parent / ".secret_key",
         )
 
     _init_storage(cfg)

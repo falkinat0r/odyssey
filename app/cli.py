@@ -39,10 +39,24 @@ def weather_fetch() -> None:
 @click.command("weather-worker")
 @with_appcontext
 def weather_worker() -> None:
-    """Dauerlauf: abrufen beim Start, dann alle 30 Minuten."""
+    """Dauerlauf: abrufen beim Start, dann alle 30 Minuten.
+
+    Ohne Konfiguration (oder WEATHER_ENABLED=false) bleibt der Worker im
+    Ruhezustand und macht KEINE externen Anfragen – er endet nicht, damit
+    der Container-Dienst ohne Restart-Schleife bestehen bleibt.
+    """
     cfg = current_app.config["ODYSSEY_CONFIG"]
     if not cfg.weather_configured:
-        click.echo("Wetter nicht konfiguriert oder deaktiviert – Worker beendet sich.")
+        click.echo(
+            "Wetter nicht konfiguriert oder deaktiviert – "
+            "Worker im Ruhezustand (keine externen Anfragen)."
+        )
+        while True:
+            try:
+                time.sleep(weather.REFRESH_INTERVAL_SECONDS)
+            except KeyboardInterrupt:
+                click.echo("Wetter-Worker beendet.")
+                break
         return
     click.echo(
         f"Wetter-Worker startet für {cfg.weather_location_name} "

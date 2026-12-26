@@ -1,0 +1,45 @@
+# ODYSSEY – Compose-Verbund für den Homelab (PVE/Ubuntu)
+#
+# - web:              Gunicorn-App, nur auf 127.0.0.1:8080 gebunden
+#                     (Zugriff via Tailscale Serve/VPN, nie offen im LAN)
+# - weather-worker:   separater Prozess für den Open-Meteo-Abruf
+#                     (beim Start + alle 30 Minuten; ohne Konfiguration
+#                     bleibt er im Ruhezustand und macht keine Anfragen)
+#
+# Shared State: eine SQLite-Datenbank im Volume /data (WAL-Modus erlaubt
+# einen Writer plus Reader über Prozessgrenzen hinweg).
+#
+# Start:   docker compose up -d --build
+# Logs:    docker compose logs -f web
+# Stop:    docker compose down          (Daten bleiben im Volume erhalten)
+
+services:
+  web:
+    build: .
+    image: odyssey:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ODYSSEY_DB: /data/odyssey.db
+    env_file:
+      - .env
+    volumes:
+      - odyssey-data:/data
+
+  weather-worker:
+    build: .
+    image: odyssey:latest
+    restart: unless-stopped
+    command: ["flask", "--app", "wsgi", "weather-worker"]
+    environment:
+      ODYSSEY_DB: /data/odyssey.db
+    env_file:
+      - .env
+    volumes:
+      - odyssey-data:/data
+    depends_on:
+      - web
+
+volumes:
+  odyssey-data:

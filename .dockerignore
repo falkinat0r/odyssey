@@ -1,0 +1,15 @@
+# Nur das ist für das Image nötig – alles andere bleibt außen vor.
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+data/
+tests/
+tools/
+docs/
+*.md
+!requirements.txt
+requirements-dev.txt
