@@ -290,29 +290,6 @@ body {
   margin-top: 24px;
 }
 
-.footer-nav {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.footer-nav a {
-  color: var(--muted);
-  text-decoration: none;
-  padding: 8px 2px;
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-}
-
-.footer-nav a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .attribution {
   margin: 0;
   font-size: 0.75rem;
