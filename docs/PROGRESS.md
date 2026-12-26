@@ -39,7 +39,8 @@ Legende: ✔ fertig + getestet · ◐ fertig, Prüfung extern ausstehend · ✗ 
 - ✔ Verlauf/Fortschritt/Verwaltung (SSR), Bestätigung mit XP/Erfolg.
 - ✔ Gestaltung: Tokens, 560 px, Textbuttons, keine modalen Belohnungen;
   Webmanifest + Icons (reiner-Python-Generator `tools/make_icons.py`).
-- ✔ Tests: Engine 38, API 26, Gamification 14, Persistenz 7 → grün.
+- ✔ Tests: Engine 38, API 26, Gamification 28, Persistenz 7 (parametrisiert
+  gezählt) → grün.
 
 ## Iteration 3 — CSV-Vertrag
 
