@@ -66,6 +66,12 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
     CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_one_open_per_session
         ON runs(session_id) WHERE status IN ('offered', 'started')
     """,
+    # Globalhöchstens eine offene Karte (Single-User-App): schützt auch
+    # davor, dass parallele Erst-Ziehungen simultane Sitzungen erzeugen.
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_one_open_global
+        ON runs(1) WHERE status IN ('offered', 'started')
+    """,
     """
     CREATE INDEX IF NOT EXISTS idx_runs_quest_decisions
         ON runs(quest_id, status, ended_at)

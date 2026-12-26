@@ -134,7 +134,7 @@ def validate_row(row: list[str], line: int) -> tuple[dict | None, list[dict]]:
 def parse_and_validate(raw: bytes) -> dict:
     """Parst und validiert eine CSV-Datei vollständig.
 
-    Liefert {"rows": […guiltige Records…], "errors": […], "fatal": str|None}.
+    Liefert {"rows": […gültige Records…], "errors": […], "fatal": str|None}.
     Bei fatalen Fehlern (Größe, Kodierung, Kopfzeile, Zeilenanzahl) ist
     „rows" leer – jeder Fehler blockiert den Import.
     """

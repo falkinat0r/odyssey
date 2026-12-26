@@ -76,6 +76,19 @@ class QuestRow:
             zeit=row["zeit"],
         )
 
+    def to_dict(self) -> dict:
+        """Felddict für Snapshots/Exporte (identische Feldnamen wie die DB)."""
+        return {
+            "id": self.id,
+            "titel": self.titel,
+            "auftrag": self.auftrag,
+            "thema": self.thema,
+            "minuten": self.minuten,
+            "euro": self.euro,
+            "ort": self.ort,
+            "zeit": self.zeit,
+        }
+
 
 @dataclass(frozen=True)
 class Filters:

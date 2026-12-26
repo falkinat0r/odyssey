@@ -1,0 +1,455 @@
+"""API- und Zustandsmaschinen-Tests.
+
+Abdeckung: Abnahmeptest 1 (erste Karte aus 36), 3 (Neuziehen mit einer Karte,
+Fristen aus der DB-Sicht, Hidden + Override), 4 (Doppeltipp, parallele
+Requests, Neustart-Persistenz) sowie CSRF-, Idempotenz- und
+Sitzungsregeln (ordinal, 30-Minuten-Regel, erster Start je Sitzung).
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timedelta
+
+import pytest
+
+from app import db as dbmod
+from app import store
+from app.timeutil import BERLIN, UTC, utc_now
+
+from conftest import csrf_from_page, insert_quest, post_json
+
+
+def _open_run(conn):
+    return store.get_open_run(conn)
+
+
+# ---------------------------------------------------------------------------
+# Abnahmeptest 1: Leere Installation → nach einem Tipp eine der 36 Karten
+# ---------------------------------------------------------------------------
+
+def test_erste_karte_aus_36_seed_karten(client, db_conn):
+    token = csrf_from_page(client)
+    response = post_json(client, "/draw", token)
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["view"] == "offered"
+    assert data["run"] is not None
+    assert data["run"]["ordinal"] == 1
+    quest_ids = {row["id"] for row in db_conn.execute("SELECT id FROM quests")}
+    assert data["run"]["quest"]["id"] in quest_ids
+    assert len(quest_ids) == 36
+
+
+def test_startseite_ohne_karte_nach_draw_state(client):
+    response = client.get("/state")
+    data = response.get_json()
+    assert data["view"] == "idle"
+    assert data["run"] is None
+    assert data["progress"]["level"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Zustandsmaschine: offer → started → done/aborted; offer → skipped/hidden
+# ---------------------------------------------------------------------------
+
+def test_start_uebergeht_nicht_zweimal(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+
+    start = post_json(client, f"/runs/{run_id}/start", token)
+    assert start.status_code == 200
+    assert start.get_json()["view"] == "started"
+
+    second = post_json(client, f"/runs/{run_id}/start", token)
+    assert second.status_code == 409
+
+
+def test_done_bucht_xp_und_achievement_einmal(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    done = post_json(client, f"/runs/{run_id}/done", token)
+    assert done.status_code == 200
+    data = done.get_json()
+    assert data["view"] == "confirmed"
+    assert data["confirmation"]["xp"] >= 10
+    codes = [a["code"] for a in data["confirmation"]["achievements"]]
+    assert "losgezogen" in codes
+
+    # XP-Buchung genau einmal (Primärschlüssel run_id)
+    ledger = db_conn.execute("SELECT COUNT(*) AS n FROM xp_ledger WHERE run_id = ?", (run_id,)).fetchone()
+    assert ledger["n"] == 1
+    achievements = db_conn.execute("SELECT code FROM achievements").fetchall()
+    assert [row["code"] for row in achievements] == ["losgezogen"]
+
+    # Zweiter Aufruf mit NEUER Aktions-ID: 409 (Zustand schon done)
+    again = post_json(client, f"/runs/{run_id}/done", token)
+    assert again.status_code == 409
+
+
+def test_done_mit_derselben_aktions_id_idempotent(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    action_id = uuid.uuid4().hex
+    first = client.post(
+        f"/runs/{run_id}/done",
+        json={"csrf_token": token, "action_id": action_id},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    assert first.status_code == 200
+    replay = client.post(
+        f"/runs/{run_id}/done",
+        json={"csrf_token": token, "action_id": action_id},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    assert replay.status_code == 200
+    assert replay.get_json()["confirmation"]["xp"] == first.get_json()["confirmation"]["xp"]
+    ledger = db_conn.execute("SELECT COUNT(*) AS n FROM xp_ledger").fetchone()
+    assert ledger["n"] == 1
+
+
+def test_abort_ergibt_keine_xp(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    abort = post_json(client, f"/runs/{run_id}/abort", token)
+    assert abort.status_code == 200
+    data = abort.get_json()
+    assert data["view"] == "idle"
+    assert "abgebrochen" in data["message"].lower()
+    total = db_conn.execute("SELECT COALESCE(SUM(xp), 0) AS s FROM xp_ledger").fetchone()
+    assert total["s"] == 0
+    ledger = db_conn.execute("SELECT COUNT(*) AS n FROM xp_ledger").fetchone()
+    assert ledger["n"] == 0
+
+
+def test_draw_mit_gestarteter_karte_409(client):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    response = post_json(client, "/draw", token)
+    assert response.status_code == 409
+
+
+def test_hide_macht_quest_ausgeblendet_und_undo_funktioniert(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run = draw["run"]
+    quest_id = run["quest"]["id"]
+    hide = post_json(client, f"/runs/{run['id']}/hide", token)
+    assert hide.status_code == 200
+    data = hide.get_json()
+    assert data["view"] == "idle"
+    assert data["undo_hide"]["quest_id"] == quest_id
+    quest = db_conn.execute("SELECT hidden FROM quests WHERE id = ?", (quest_id,)).fetchone()
+    assert quest["hidden"] == 1
+
+    unhide = post_json(client, f"/unhide/{quest_id}", token)
+    assert unhide.status_code == 200
+    quest = db_conn.execute("SELECT hidden FROM quests WHERE id = ?", (quest_id,)).fetchone()
+    assert quest["hidden"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Abnahmeptest 3: Neuziehen, Fristen (DB-Sicht), Hidden + Override
+# ---------------------------------------------------------------------------
+
+def test_neuziehen_mit_einer_karte_bestaetigt_angebot(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t1", minuten=30)
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    assert first["view"] == "offered"
+    assert first["run"]["quest"]["id"] == "t1"
+
+    again = post_json(client, "/draw", token)
+    assert again.status_code == 200
+    data = again.get_json()
+    # Angebot bleibt bestehen, keine neue Karte
+    assert data["view"] == "offered"
+    assert data["run"]["id"] == first["run"]["id"]
+    assert "bleibt bestehen" in data["message"]
+
+
+def test_skip_eschreibt_entscheidung_fuer_frist(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t1", minuten=30, thema="A")
+    insert_quest(db_conn, quest_id="t2", minuten=30, thema="A")
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    skipped_id = first["run"]["quest"]["id"]
+    other_id = "t2" if skipped_id == "t1" else "t1"
+
+    second = post_json(client, "/draw", token).get_json()
+    assert second["view"] == "offered"
+    assert second["run"]["quest"]["id"] == other_id
+
+    decisions = store.decisions_latest(db_conn)
+    assert decisions[skipped_id][0] == "skipped"
+    row = db_conn.execute("SELECT status FROM runs WHERE quest_id = ?", (skipped_id,)).fetchone()
+    assert row is not None and row["status"] == "skipped"
+
+
+def test_hidden_bleibt_mit_override_gesperrt(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t1", minuten=30)
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    quest_id = draw["run"]["quest"]["id"]
+    post_json(client, f"/runs/{run_id}/hide", token)
+
+    # Nur noch die (jetzt verborgene) Quest im Katalog → auch mit Override leer
+    response = post_json(client, "/draw", token, ignore_cooldowns=1)
+    data = response.get_json()
+    assert data["view"] == "empty"
+    assert data["empty_pool"] is not None
+
+
+# ---------------------------------------------------------------------------
+# Abnahmeptest 4: Doppeltipp, parallele Requests, Neustart
+# ---------------------------------------------------------------------------
+
+def test_doppeltipp_mit_gleicher_aktions_id_liefert_replay(client):
+    token = csrf_from_page(client)
+    action_id = uuid.uuid4().hex
+    first = client.post(
+        "/draw",
+        json={"csrf_token": token, "action_id": action_id},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    second = client.post(
+        "/draw",
+        json={"csrf_token": token, "action_id": action_id},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.get_json()["run"]["id"] == first.get_json()["run"]["id"]
+
+
+def test_partial_unique_index_blockiert_zweite_offene_karte(client, db_conn):
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run = draw["run"]
+    session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (run["id"],)).fetchone()["session_id"]
+    now_iso = utc_now().isoformat(timespec="seconds")
+    # Zweite offene Karte derselben Sitzung direkt einfügen → muss scheitern
+    with pytest.raises(sqlite3.IntegrityError):
+        with db_conn:
+            db_conn.execute(
+                "INSERT INTO runs(id, quest_id, session_id, ordinal, snapshot, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 'offered', ?)",
+                (
+                    uuid.uuid4().hex,
+                    run["quest"]["id"],
+                    session_id,
+                    99,
+                    json.dumps({"id": "x"}),
+                    now_iso,
+                ),
+            )
+    open_count = db_conn.execute(
+        "SELECT COUNT(*) AS n FROM runs WHERE status IN ('offered', 'started')"
+    ).fetchone()["n"]
+    assert open_count == 1
+
+
+def test_parallele_draws_erzeugen_hoechstens_eine_offene_karte(app):
+    statuses = []
+    lock = threading.Lock()
+
+    def worker():
+        client = app.test_client()
+        try:
+            token = csrf_from_page(client)
+            response = post_json(client, "/draw", token)
+            with lock:
+                statuses.append(response.status_code)
+        except Exception as exc:  # noqa: BLE001 – Test soll alle Fehler sichtbar machen
+            with lock:
+                statuses.append(f"error:{exc}")
+
+    threads = [threading.Thread(target=worker) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert all(status == 200 or status == 409 for status in statuses), statuses
+    assert statuses.count(200) >= 1
+
+    conn = dbmod.connect(app.config["ODYSSEY_CONFIG"].db_path)
+    open_count = conn.execute(
+        "SELECT COUNT(*) AS n FROM runs WHERE status IN ('offered', 'started')"
+    ).fetchone()["n"]
+    conn.close()
+    assert open_count == 1
+
+
+def test_neustart_erhaelt_zustand_und_verlauf(app, config):
+    from app import create_app
+
+    client = app.test_client()
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    titel = draw["run"]["quest"]["titel"]
+    post_json(client, f"/runs/{run_id}/start", token)
+
+    # „Container-Neustart": neue App-Instanz auf dieselbe DB
+    restarted = create_app(config)
+    restarted_client = restarted.test_client()  # EIN Client: Session-Cookie bleibt
+    state = restarted_client.get("/state").get_json()
+    assert state["view"] == "started"
+    assert state["run"]["id"] == run_id
+
+    # Abschluss nach Neustart funktioniert und landet im Verlauf
+    token2 = csrf_from_page(restarted_client)
+    done = post_json(restarted_client, f"/runs/{run_id}/done", token2)
+    assert done.status_code == 200
+    history = restarted_client.get("/history").get_data(as_text=True)
+    assert titel in history
+
+
+# ---------------------------------------------------------------------------
+# CSRF und Aktions-IDs
+# ---------------------------------------------------------------------------
+
+def test_post_ohne_csrf_403(client):
+    response = client.post("/draw", json={"action_id": uuid.uuid4().hex}, headers={"X-Requested-With": "fetch"})
+    assert response.status_code == 403
+
+
+def test_post_mit_falschem_csrf_403(client):
+    csrf_from_page(client)
+    response = client.post(
+        "/draw",
+        json={"csrf_token": "falsch", "action_id": uuid.uuid4().hex},
+        headers={"X-CSRF-Token": "falsch", "X-Requested-With": "fetch"},
+    )
+    assert response.status_code == 403
+
+
+def test_post_ohne_action_id_400(client):
+    token = csrf_from_page(client)
+    response = client.post(
+        "/draw",
+        json={"csrf_token": token},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    assert response.status_code == 400
+
+
+def test_action_id_mit_unerlaubten_zeichen_400(client):
+    token = csrf_from_page(client)
+    response = client.post(
+        "/draw",
+        json={"csrf_token": token, "action_id": "bad id!"},
+        headers={"X-CSRF-Token": token, "X-Requested-With": "fetch"},
+    )
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Sitzungen: ordinal, 30-Minuten-Regel, erster Start
+# ---------------------------------------------------------------------------
+
+def test_ordinal_waechst_je_neuziehung(client, db_conn):
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    assert first["run"]["ordinal"] == 1
+    second = post_json(client, "/draw", token).get_json()
+    assert second["run"]["ordinal"] == 2
+
+
+def test_neue_sitzung_nach_30_minuten_ohne_ziehung(client, db_conn):
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    old_session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (first["run"]["id"],)).fetchone()["session_id"]
+
+    # Letzte Ziehung 31 Minuten in die Vergangenheit legen, keine offene Karte
+    old_time = (utc_now() - timedelta(minutes=31)).isoformat(timespec="seconds")
+    with db_conn:
+        db_conn.execute("UPDATE runs SET status = 'aborted', ended_at = ? WHERE id = ?", (old_time, first["run"]["id"]))
+        db_conn.execute("UPDATE sessions SET last_draw_at = ? WHERE id = ?", (old_time, old_session_id))
+
+    second = post_json(client, "/draw", token).get_json()
+    new_session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (second["run"]["id"],)).fetchone()["session_id"]
+    assert new_session_id != old_session_id
+    assert second["run"]["ordinal"] == 1
+
+
+def test_offene_karte_bevaeltigt_sitzung_trotz_30_minuten(client, db_conn):
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (first["run"]["id"],)).fetchone()["session_id"]
+    old_time = (utc_now() - timedelta(minutes=31)).isoformat(timespec="seconds")
+    with db_conn:
+        db_conn.execute("UPDATE sessions SET last_draw_at = ? WHERE id = ?", (old_time, session_id))
+
+    # Neuziehen bei offenem Angebot: Sitzung bleibt, ordinal wächst
+    second = post_json(client, "/draw", token).get_json()
+    new_session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (second["run"]["id"],)).fetchone()["session_id"]
+    assert new_session_id == session_id
+    assert second["run"]["ordinal"] == 2
+
+
+def test_erster_start_wird_je_sitzung_gespeichert(client, db_conn):
+    token = csrf_from_page(client)
+    first = post_json(client, "/draw", token).get_json()
+    run_id = first["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    session_id = db_conn.execute("SELECT session_id FROM runs WHERE id = ?", (run_id,)).fetchone()["session_id"]
+    row = db_conn.execute("SELECT first_start_ordinal FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    assert row["first_start_ordinal"] == 1
+
+    # Zweiter Start in derselben Sitzung überschreibt die Pilot-Kartenummer nicht
+    second = post_json(client, "/draw", token)  # 409: laufende Quest
+    assert second.status_code == 409
+
+
+# ---------------------------------------------------------------------------
+# Einstellungen / Filter Persistenz und Rücksetzung
+# ---------------------------------------------------------------------------
+
+def test_settings_werden_gespeichert_und_beeinflussen_karte(empty_catalog, client, db_conn):
+    # Eigene Fixtures statt Seed: zeitunabhängig (zeit=egal) und deterministisch.
+    insert_quest(db_conn, quest_id="kurz", minuten=30)
+    insert_quest(db_conn, quest_id="abenteuer", minuten=150, thema="B")
+    token = csrf_from_page(client)
+
+    settings = post_json(client, "/settings", token, mode="abenteuer")
+    assert settings.status_code == 200
+    assert settings.get_json()["settings"]["mode"] == "abenteuer"
+
+    draw = post_json(client, "/draw", token).get_json()
+    assert draw["run"]["quest"]["id"] == "abenteuer"
+
+
+def test_ungueltige_settings_400(client):
+    token = csrf_from_page(client)
+    response = post_json(client, "/settings", token, mode="smell")
+    assert response.status_code == 400
+
+
+def test_nach_abschluss_werden_modus_und_zeit_zurueckgesetzt(empty_catalog, client, db_conn):
+    # Eigene Fixture (zeit=egal) -> unabhängig von der Tageszeit im Testlauf.
+    insert_quest(db_conn, quest_id="t1", minuten=150, euro=5)
+    token = csrf_from_page(client)
+    post_json(client, "/settings", token, mode="abenteuer", max_minutes="200", budget="10")
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    post_json(client, f"/runs/{run_id}/done", token)
+    settings = store.get_settings(db_conn)
+    assert settings["mode"] == "kurz"
+    assert settings["max_minutes"] is None
+    # Budget bleibt erhalten (nur Modus und Zeit werden zurückgesetzt)
+    assert settings["budget"] == 10

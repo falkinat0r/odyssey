@@ -56,9 +56,16 @@ def set_quest_aktiv(conn: sqlite3.Connection, quest_id: str, aktiv: bool) -> boo
     return cur.rowcount > 0
 
 
-def quest_snapshot(quest: sqlite3.Row) -> dict:
-    """Unveränderliche Kartenkopie (Snapshot) für einen Run."""
-    return {field: quest[field] for field in SNAPSHOT_FIELDS}
+def quest_snapshot(quest) -> dict:
+    """Unveränderliche Kartenkopie (Snapshot) für einen Run.
+
+    Akzeptiert DB-Zeilen (sqlite3.Row) und Engine-Objekte (QuestRow mit to_dict).
+    """
+    if hasattr(quest, "to_dict"):
+        data = quest.to_dict()
+    else:
+        data = quest
+    return {field: data[field] for field in SNAPSHOT_FIELDS}
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +155,7 @@ def next_ordinal(conn: sqlite3.Connection, session_id: str) -> int:
 
 def create_run(
     conn: sqlite3.Connection,
-    quest: sqlite3.Row,
+    quest,
     session_id: str,
     now: datetime,
     status: str = "offered",
@@ -162,6 +169,7 @@ def create_run(
     """
     run_id = uuid.uuid4().hex
     ordinal = next_ordinal(conn, session_id)
+    snapshot = quest_snapshot(quest)
     conn.execute(
         """
         INSERT INTO runs(id, quest_id, session_id, ordinal, snapshot, context, status, created_at)
@@ -169,10 +177,10 @@ def create_run(
         """,
         (
             run_id,
-            quest["id"],
+            snapshot["id"],
             session_id,
             ordinal,
-            json.dumps(quest_snapshot(quest), ensure_ascii=False),
+            json.dumps(snapshot, ensure_ascii=False),
             json.dumps(context, ensure_ascii=False) if context is not None else None,
             status,
             now.isoformat(timespec="seconds"),
