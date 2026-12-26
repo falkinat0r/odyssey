@@ -17,10 +17,11 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import db as dbmod
-from app import store
+from app import store, weather
 from app.timeutil import BERLIN, UTC, utc_now
 
 from conftest import csrf_from_page, insert_quest, post_json
+from test_weather import cfg_weather, make_payload
 
 
 def _open_run(conn):
@@ -826,3 +827,95 @@ def test_explicit_exclusive_schlaegt_legacy_uebersetzung(empty_catalog, client, 
     assert settings["mode"] == "kurz"
     assert settings["exclusive"] is True
     assert settings["max_minutes"] == 240
+
+
+# ---------------------------------------------------------------------------
+# V0.1.1 C4: Startseite – Chips/Sheet, Wetterstrip, Empty-Relax, Started
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def app_weather(tmp_path):
+    """App mit konfiguriertem ( aber leerem) Wetter-Cache."""
+    from app import create_app
+
+    return create_app(cfg_weather(tmp_path))
+
+
+def seed_weather_cache(app, age_minutes: int = 0):
+    """Frischen (oder alten) Wetter-Cache direkt in die DB schreiben."""
+    from datetime import timedelta
+
+    conn = dbmod.connect(app.config["ODYSSEY_CONFIG"].db_path)
+    cfg = app.config["ODYSSEY_CONFIG"]
+    fetched_at = utc_now() - timedelta(minutes=age_minutes)
+    store.replace_weather_cache(
+        conn,
+        weather.location_key(cfg.weather_lat, cfg.weather_lon),
+        weather.validate_payload(make_payload()),
+        fetched_at,
+    )
+    conn.close()
+
+
+def test_wetterstrip_nur_mit_frischem_cache(app_weather):
+    """Keine erfundenen Wetterdaten: ohne (frischen) Cache keine Zeile."""
+    client = app_weather.test_client()
+    csrf_from_page(client)
+    html = client.get("/").get_data(as_text=True)
+    assert "context-strip" not in html
+
+    seed_weather_cache(app_weather, age_minutes=30)  # frisch (< 2 h)
+    html = client.get("/").get_data(as_text=True)
+    assert "context-strip" in html
+    # Ort aus der Konfiguration (cfg_weather -> "Mössingen")
+    assert "Mössingen" in html
+    # Echte Cache-Werte: 12 °C, Regenrisiko 10 %, Sonne 06:00–20:00
+    assert "12 °C" in html
+    assert "Regenrisiko (6 Std.) 10 %" in html
+    assert "06:00 – 20:00 Uhr" in html
+
+    seed_weather_cache(app_weather, age_minutes=180)  # alt (> 2 h)
+    html = client.get("/").get_data(as_text=True)
+    assert "context-strip" not in html
+
+
+def test_startseite_hat_chips_und_filter_sheet(app_weather):
+    client = app_weather.test_client()
+    csrf_from_page(client)
+    html = client.get("/").get_data(as_text=True)
+    assert "data-available-count" in html
+    assert "data-filter-sheet" in html
+    assert "data-open-filters" in html
+    # Live-Zählung im Chip stimmt mit der Engine überein
+    state = client.get("/state").get_json()
+    count = state["available_count"]
+    assert f"{count} Quest" in html
+
+
+def test_empty_state_bietet_einmalige_lockerungen(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t150", minuten=150, thema="B")
+    token = csrf_from_page(client)
+    post_json(client, "/settings", token, max_minutes="30")
+    draw = post_json(client, "/draw", token).get_json()
+    assert draw["view"] == "empty"
+    keys = [opt["key"] for opt in draw["empty_pool"]["relax_options"]]
+    assert "zeit" in keys
+    # Gerenderte Seite enthält die Lockerungs-Buttons (relax-Felder)
+    client.get("/")  # Empty-State aus dem Session-Slot ziehen
+    html = client.get("/").get_data(as_text=True)
+    assert 'name="relax" value="zeit"' in html
+
+
+def test_gestartete_karte_zeigt_startzeit_und_verbrauch(empty_catalog, client, db_conn):
+    insert_quest(db_conn, quest_id="t30", minuten=30)
+    token = csrf_from_page(client)
+    draw = post_json(client, "/draw", token).get_json()
+    run_id = draw["run"]["id"]
+    post_json(client, f"/runs/{run_id}/start", token)
+    state = client.get("/state").get_json()
+    assert state["view"] == "started"
+    assert state["run"]["started_label"] is not None
+    assert state["run"]["elapsed_minutes"] == 0
+    html = client.get("/").get_data(as_text=True)
+    assert "data-elapsed" in html
+    assert "Gestartet:" in html

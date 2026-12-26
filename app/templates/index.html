@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block attribution %}
-  {% if state.run and state.run.weather_line %}
+  {% if weather_context or (state.run and state.run.weather_line) %}
     <p class="attribution">
       Wetterdaten von
       <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a>

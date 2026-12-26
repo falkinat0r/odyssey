@@ -1,10 +1,33 @@
-{# Die Quest-Karte. Auftrag immer sichtbar (ohne Aufklappen), maximal eine Wetterzeile. #}
+{# Die Quest-Karte. Auftrag immer sichtbar (ohne Aufklappen), maximal eine
+   Wetterzeile. Themen-Icon als visueller Anker; gestartete Karten zeigen
+   Startzeit + laufende Zeitspanne (Server-Wert, per JS nachgetaktet). #}
+{% set theme_icons = {
+     "Alb": "i-moon", "Audio": "i-audio", "Reise": "i-pin", "Foto": "i-camera",
+     "Auto": "i-car", "Technik": "i-gear", "Spiel": "i-dice", "Genuss": "i-cup",
+     "Kontakt": "i-users" } %}
+{% set icon_id = theme_icons.get(state.run.quest.thema, "i-compass") %}
 <article class="card {{ 'card--started' if state.view == 'started' }}" aria-live="polite">
-  <p class="card-kicker">
-    {% if state.view == 'started' %}Laufende Sidequest{% else %}Deine Sidequest{% endif %}
-  </p>
+  <div class="card-head">
+    <span class="card-icon" aria-hidden="true">
+      <svg class="icon"><use href="#{{ icon_id }}"></use></svg>
+    </span>
+    <p class="card-kicker">
+      {% if state.view == 'started' %}Laufende Sidequest{% else %}Deine Sidequest{% endif %}
+    </p>
+  </div>
   <h1 class="card-title">{{ state.run.quest.titel }}</h1>
   <p class="card-auftrag">{{ state.run.quest.auftrag }}</p>
+
+  {% if state.view == 'started' and state.run.started_label %}
+    <p class="card-elapsed">
+      <span class="card-elapsed-time" data-elapsed
+            data-started-at="{{ state.run.started_at }}"
+            data-elapsed-minutes="{{ state.run.elapsed_minutes }}">
+        {{ state.run.elapsed_minutes if state.run.elapsed_minutes is not none else 0 }} Min
+      </span>
+      <span>Gestartet: {{ state.run.started_label }}</span>
+    </p>
+  {% endif %}
 
   <p class="card-meta">
     <span class="meta-item">
@@ -40,7 +63,10 @@
       <form method="post" action="{{ url_for('odyssey.done_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
-        <button type="submit" class="btn btn-primary">Abschließen</button>
+        <button type="submit" class="btn btn-primary">
+          <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+          Abschließen
+        </button>
       </form>
       <form method="post" action="{{ url_for('odyssey.abort_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -53,7 +79,10 @@
       <form method="post" action="{{ url_for('odyssey.start_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
-        <button type="submit" class="btn btn-primary">Starten</button>
+        <button type="submit" class="btn btn-primary">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+          Quest starten
+        </button>
       </form>
       <div class="card-secondary">
         <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance class="card-action-form">

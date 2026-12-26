@@ -15,7 +15,7 @@ import random
 import secrets
 import sqlite3
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import (
     Blueprint,
@@ -32,7 +32,7 @@ from flask import (
 
 from . import csvio, db as dbmod, engine, gamification, store, weather
 from .config import Config
-from .timeutil import fmt_datetime_local, utc_now
+from .timeutil import BERLIN, fmt_datetime_local, utc_now
 
 bp = Blueprint("odyssey", __name__)
 
@@ -170,6 +170,11 @@ def _run_view(run: sqlite3.Row) -> dict:
     quest = dict(snapshot)
     quest["ort_label"] = "Draußen" if snapshot["ort"] == "draussen" else "Drinnen"
     quest["euro_label"] = "kostenlos" if int(snapshot["euro"]) == 0 else f"ca. {snapshot['euro']} €"
+    started_label = fmt_datetime_local(run["started_at"]) if run["started_at"] else None
+    elapsed_minutes = None
+    if run["started_at"]:
+        started = datetime.fromisoformat(run["started_at"])
+        elapsed_minutes = max(0, int((utc_now() - started).total_seconds() // 60))
     return {
         "id": run["id"],
         "status": run["status"],
@@ -179,6 +184,9 @@ def _run_view(run: sqlite3.Row) -> dict:
         "sun_event_label": context.get("sun_event_label"),
         "daylight_note": bool(context.get("daylight_note")),
         "created_at": run["created_at"],
+        "started_at": run["started_at"],
+        "started_label": started_label,
+        "elapsed_minutes": elapsed_minutes,
     }
 
 
@@ -198,7 +206,9 @@ def _relax_options(filters: dict, blocked: set[str]) -> list[dict]:
     """Welche einmaligen Lockerungen ergeben aktuell einen Sinn?
 
     Nur Optionen, die die aktiven Filter wirklich erweitern; nach einer
-    erfolglosen Lockererung fehlen die bereits probierten von selbst aus.
+    erfolglosen Lockerung fehlen die bereits probierten von selbst aus.
+    Die Cooldown-Lockerung bleibt dem bestehenden „Trotzdem ziehen“-Pfad
+    (ignore_cooldowns) vorbehalten – kein doppelter Button.
     """
     options: list[dict] = []
     if not filters.get("exclusive") and (filters.get("max_minutes") or 0) < 720:
@@ -209,8 +219,6 @@ def _relax_options(filters: dict, blocked: set[str]) -> list[dict]:
         options.append({"key": "drinnen", "label": RELAX_LABELS["drinnen"]})
     if filters.get("ort") != "draussen":
         options.append({"key": "draussen", "label": RELAX_LABELS["draussen"]})
-    if "cooldown" in blocked:
-        options.append({"key": "pausen", "label": "Sperrfristen ignorieren"})
     return options
 
 
@@ -324,6 +332,40 @@ def _build_context(result: engine.EngineResult, cfg: Config, quest: engine.Quest
     return context
 
 
+def _weather_context(conn: sqlite3.Connection) -> dict | None:
+    """Kontextzeile für die Startseite – ausschließlich echte Cache-Daten.
+
+    None, wenn Wetter nicht konfiguriert oder der Cache nicht frisch ist:
+    dann gibt es keine Zeile (keine erfundenen Werte). Angezeigt werden
+    nur: Ort, Temperatur am nächsten Stundenpunkt, Regenrisiko (Maximum
+    der nächsten 6 Stunden) und Sonnenauf-/untergang heute.
+    """
+    cfg = get_config()
+    data = weather.build_weather_data(conn, cfg)
+    if data is None or not data.fresh:
+        return None
+    now = utc_now()
+    context: dict = {"location": cfg.weather_location_name}
+    if data.hourly:
+        nearest = min(data.hourly, key=lambda point: abs((point[0] - now).total_seconds()))
+        if nearest[1] is not None:
+            context["temp"] = round(nearest[1])
+        upcoming = [
+            point
+            for point in data.hourly
+            if now <= point[0] <= now + timedelta(hours=6)
+        ]
+        probs = [point[2] for point in upcoming if point[2] is not None]
+        if probs:
+            context["precip"] = max(probs)
+    if data.sun_available:
+        if data.sunrise_today is not None:
+            context["sunrise"] = data.sunrise_today.astimezone(BERLIN).strftime("%H:%M")
+        if data.sunset_today is not None:
+            context["sunset"] = data.sunset_today.astimezone(BERLIN).strftime("%H:%M")
+    return context
+
+
 # ---------------------------------------------------------------------------
 # Startseite und State
 # ---------------------------------------------------------------------------
@@ -336,6 +378,7 @@ def index():
         "index.html",
         state=state,
         progress=state["progress"],
+        weather_context=_weather_context(conn),
         action_id=uuid.uuid4().hex,
         settings_action_id=uuid.uuid4().hex,
     )

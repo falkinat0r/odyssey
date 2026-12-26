@@ -1,78 +1,65 @@
-{# Startseite ohne offene Karte: eine Hauptaktion + eingeklappte Filter. #}
+{# Startseite ohne offene Karte: Kontextzeile, Hero-Aktion, Filter-Chips
+   und das Filter-Bottom-Sheet (details/summary – ohne JS funktionsfähig). #}
 <section class="hero">
+  {% if weather_context %}
+    <p class="context-strip">
+      <span class="context-item">
+        <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+        {{ weather_context.location }}
+      </span>
+      {% if weather_context.temp is defined %}
+        <span class="context-item">
+          <svg class="icon" aria-hidden="true"><use href="#i-thermo"></use></svg>
+          {{ weather_context.temp }} °C
+        </span>
+      {% endif %}
+      {% if weather_context.precip is defined %}
+        <span class="context-item">
+          <svg class="icon" aria-hidden="true"><use href="#i-drop"></use></svg>
+          Regenrisiko (6 Std.) {{ weather_context.precip }} %
+        </span>
+      {% endif %}
+      {% if weather_context.sunrise is defined %}
+        <span class="context-item">
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>
+          {{ weather_context.sunrise }} – {{ weather_context.sunset }} Uhr
+        </span>
+      {% endif %}
+    </p>
+  {% endif %}
+
+  <h1 class="hero-title">Bereit für ein Sidequest?</h1>
+
   <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance class="draw-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action_id" value="{{ action_id }}">
-    <button type="submit" class="btn btn-primary btn-hero">Gib mir eine Sidequest</button>
+    <button type="submit" class="btn btn-primary btn-hero" data-draw-button>
+      <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+      Gib mir eine Sidequest
+    </button>
   </form>
 
-  <details class="filters">
-    <summary class="filters-summary">Mehr Zeit &amp; Filter</summary>
-    <form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance data-js-settings class="filters-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="action_id" value="{{ settings_action_id }}">
+  <p class="hero-intro">Ein Tipp – eine durchführbare kleine Adventure,
+    passend zu deiner Zeit, deinem Budget und deinem Ort.</p>
 
-      <fieldset class="filter-group">
-        <legend class="filter-legend">Zeit-Modus</legend>
-        <div class="segmented" role="group" aria-label="Zeit-Modus">
-          <label class="segment">
-            <input type="radio" name="mode" value="kurz" {% if state.filters.mode == 'kurz' %}checked{% endif %}>
-            <span class="segment-label">Kurz<span class="segment-hint">bis 2 Std.</span></span>
-          </label>
-          <label class="segment">
-            <input type="radio" name="mode" value="abenteuer" {% if state.filters.mode == 'abenteuer' %}checked{% endif %}>
-            <span class="segment-label">Abenteuer<span class="segment-hint">bis 4 Std.</span></span>
-          </label>
-          <label class="segment">
-            <input type="radio" name="mode" value="tagesausflug" {% if state.filters.mode == 'tagesausflug' %}checked{% endif %}>
-            <span class="segment-label">Tagesausflug<span class="segment-hint">bis 12 Std.</span></span>
-          </label>
-        </div>
-      </fieldset>
+  <div class="chip-row">
+    <span class="chip">
+      <svg class="icon" aria-hidden="true"><use href="#i-filter"></use></svg>
+      {{ filters_label(state.filters) }}
+    </span>
+    <span class="chip chip--count" data-available-count>
+      <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+      {{ state.available_count }} {{ "Quest verfügbar" if state.available_count == 1 else "Quests verfügbar" }}
+    </span>
+  </div>
 
-      <div class="filter-row">
-        <label class="field">
-          <span class="field-label">Max. Minuten <span class="field-hint">(optional, im Modus)</span></span>
-          <input class="field-input" type="number" name="max_minutes" min="1" max="720" step="1" inputmode="numeric"
-                 placeholder="z. B. 30" value="{{ state.filters.max_minutes if state.filters.max_minutes is not none else '' }}">
-        </label>
-        <label class="field">
-          <span class="field-label">Budget in € <span class="field-hint">(optional)</span></span>
-          <input class="field-input" type="number" name="budget" min="0" max="999" step="1" inputmode="numeric"
-                 placeholder="unbegrenzt" value="{{ state.filters.budget if state.filters.budget is not none else '' }}">
-        </label>
-      </div>
-
-      <fieldset class="filter-group">
-        <legend class="filter-legend">Ort</legend>
-        <div class="segmented" role="group" aria-label="Ort">
-          <label class="segment">
-            <input type="radio" name="ort" value="egal" {% if state.filters.ort == 'egal' %}checked{% endif %}>
-            <span class="segment-label">Egal</span>
-          </label>
-          <label class="segment">
-            <input type="radio" name="ort" value="drinnen" {% if state.filters.ort == 'drinnen' %}checked{% endif %}>
-            <span class="segment-label">Drinnen</span>
-          </label>
-          <label class="segment">
-            <input type="radio" name="ort" value="draussen" {% if state.filters.ort == 'draussen' %}checked{% endif %}>
-            <span class="segment-label">Draußen</span>
-          </label>
-        </div>
-      </fieldset>
-
-      {# Ohne JavaScript ist dieser Button der einzige Weg, Filter zu übernehmen. #}
-      <button type="submit" class="btn btn-secondary filters-apply">Filter übernehmen</button>
-    </form>
-
-    <form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance class="reset-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
-      <input type="hidden" name="mode" value="kurz">
-      <input type="hidden" name="max_minutes" value="">
-      <input type="hidden" name="budget" value="">
-      <input type="hidden" name="ort" value="egal">
-      <button type="submit" class="text-button">Filter zurücksetzen</button>
-    </form>
+  <details class="sheet" data-filter-sheet>
+    <summary class="sheet-summary" data-open-filters>
+      <svg class="icon" aria-hidden="true"><use href="#i-filter"></use></svg>
+      Zeit, Budget &amp; Ort anpassen
+    </summary>
+    <div class="sheet-panel">
+      {% include '_filters.html' %}
+    </div>
   </details>
 </section>
