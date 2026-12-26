@@ -1,0 +1,34 @@
+[Unit]
+Description=ODYSSEY Sidequest-Generator (Web, Gunicorn)
+Documentation=https://github.com/falkinat0r/odyssey/blob/main/docs/DEPLOYMENT.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=odyssey
+Group=odyssey
+WorkingDirectory=/opt/odyssey
+# Datenbankpfad als Default; /etc/odyssey/odyssey.env darf ihn übersteuern.
+Environment=ODYSSEY_DB=/var/lib/odyssey/odyssey.db
+EnvironmentFile=/etc/odyssey/odyssey.env
+ExecStart=/opt/odyssey/.venv/bin/gunicorn \
+    --bind 127.0.0.1:8080 \
+    --workers 2 --threads 4 --timeout 30 \
+    --graceful-timeout 15 \
+    --access-logfile - --error-logfile - \
+    wsgi:app
+Restart=on-failure
+RestartSec=3
+
+# Härtung (Single-User-Dienst, kein Grund für elevated rights):
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/odyssey
+# Keine __pycache__-Schreibversuche im schreibgeschützten /opt:
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+[Install]
+WantedBy=multi-user.target

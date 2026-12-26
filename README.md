@@ -49,8 +49,10 @@ Wetter-Worker ist dann deaktiviert, die App bleibt voll nutzbar.
 
 ## Schnellstart (Docker / Homelab)
 
+**Ein Befehl – keine Konfiguration nötig:**
+
 ```bash
-cp .env.example .env   # ggf. anpassen (ALLOWED_HOSTS, Wetter-Koordinaten)
+git clone https://github.com/falkinat0r/odyssey.git && cd odyssey
 docker compose up -d --build
 ```
 
@@ -58,6 +60,11 @@ docker compose up -d --build
 - Daten: benanntes Volume `odyssey-data` unter `/data`
 - Wetter-Worker: eigener Dienst (`flask weather-worker`), ohne Konfiguration
   im Ruhezustand (keine externen Anfragen)
+- Ohne `.env`: sichere Standardwerte; für Wetter/andere Hosts `.env` aus
+  `.env.example` anlegen (Compose liest sie automatisch)
+
+Alternativ ohne Docker (LXC): `sudo bash deploy/install-lxc.sh` – ein
+Idempotenz-Skript für Benutzer, Venv, systemd-Units und Timer.
 
 Vollständige Anleitung (inkl. Proxmox-LXC-Variante ohne Docker):
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -146,6 +153,7 @@ app/
   static/          style.css, app.js, manifest, Icons
 tests/             pytest-Suite (153 Tests)
 tools/make_icons.py PNG-Icon-Generator (reines Python)
+deploy/           LXC-Installation: systemd-Units, Timer, install-lxc.sh
 quests.csv         Seed-Katalog (36 Quests)
 ```
 

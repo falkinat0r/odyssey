@@ -47,18 +47,31 @@ Legende: ✔ fertig + getestet · ◐ fertig, Prüfung extern ausstehend · ✗ 
 - ✔ Parse/Validierung/Vorschau/Upsert/Export/Seed nach Vertrag
   (docs/CSV-IMPORT.md); echter csv-Parser; BOM; Quoting; Duplikat- und
   Größenlimits; > 720 min als Altimport; hidden/Round-Trip-Tests.
-- ✔ Zwei stufiger Import (Token, einmalig, Katalogversion-Bindung).
+- ✔ Zweistufiger Import (Token, einmalig, Katalogversion-Bindung).
 - ✔ 27 CSV-Tests grün; Mitlieferung `quests.csv` selbst als Test.
 
 ## Iteration 4 — Betrieb und Deployment
 
 - ✔ Dockerfile (unprivilegiert, Healthcheck, Gunicorn), compose.yaml
   (web + weather-worker, Volume, 127.0.0.1-Bindung), .dockerignore.
+- ✔ **Konfigurationsfreier Docker-Start:** compose.yaml ohne `env_file`
+  (das jeden Start ohne `.env` abgebrochen hätte); alle Werte als
+  Interpolations-Defaults – `.env` optional. Ohne Konfiguration: nur
+  Loopback, Wetter aus, Schlüssel wird im Volume erzeugt.
+- ✔ **LXC-Installpfad:** `deploy/install-lxc.sh` (idempotent: Benutzer,
+  Verzeichnisse, Venv, systemd-Units, Timer) + `deploy/odyssey-web.service`,
+  `odyssey-weather.service`, `odyssey-weather.timer`, `odyssey.env`.
+- ✔ `flask weather-fetch`: Exit 0 bei „nicht konfiguriert" (Timer wird nicht
+  „failed"); Exit 1 nur bei echtem Abruffehler.
+- ✔ **Live-Verifikation Open-Meteo:** echter API-Abruf bestanden
+  (48 Stundenpunkte + Sonnenauf/-untergang im Cache, Exit 0).
 - ✔ .env.example ohne Geheimnisse; README (Start, privater Zugriff,
   Update, Backup, Restore, Rollback – via docs/DEPLOYMENT.md).
-- ✔ CLI verifiziert (`flask --app wsgi weather-fetch/weather-worker`).
 - ◐ Docker-Build/Container-Lauf: **lokal nicht prüfbar** (Docker fehlt) –
   Prüfschritte in docs/DEPLOYMENT.md Variante A.
+- ◐ LXC-Installation auf echtem PVE: **vom Betreiber auszuführen** –
+  mit einem Befehl startklar via `deploy/install-lxc.sh`
+  (docs/DEPLOYMENT.md Variante B).
 
 ## Iteration 5 — Abnahme und Doku
 

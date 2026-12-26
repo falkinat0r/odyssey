@@ -1,0 +1,11 @@
+[Unit]
+Description=ODYSSEY Wetterabruf (alle 30 Minuten)
+
+[Timer]
+# Erst kurz nach dem Boot, danach alle 30 Minuten (ab letztem Lauf).
+OnBootSec=2min
+OnUnitActiveSec=30min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

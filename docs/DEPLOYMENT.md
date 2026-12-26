@@ -1,54 +1,62 @@
 # Deployment (Ziel: Ubuntu-Homelab auf Proxmox PVE)
 
 Zielbild: Ein privater Dienst, erreichbar **nur** über Tailscale
-(Gerät im Tailnet oder `tailscale serve`), ohne öffentliche Erreichbarkeit,
-ohne Änderungen an echter Homelab-Infrastruktur durch Agenten – alle
-Schritte werden **vom Betreiber** ausgeführt.
+(Gerät im Tailnet oder `tailscale serve`), ohne öffentliche Erreichbarkeit.
+
+Zwei gleichwertige Wege – beide sind auf **einen Befehl** vorbereitet:
+
+- **Variante A: Docker Compose** (empfohlen) – `docker compose up -d --build`,
+  ohne jede Konfiguration lauffähig.
+- **Variante B: LXC ohne Docker** – `sudo bash deploy/install-lxc.sh`
+  (legt Benutzer, Venv, systemd-Units und Timer an).
+
+Alle Schritte werden **vom Betreiber** ausgeführt (siehe Abschnitt am Ende).
 
 ## Variante A: Docker Compose (empfohlen)
 
-Voraussetzungen auf dem PVE-Host (oder einer VM/dem LXC): Docker Engine +
-Compose-Plugin, Ubuntu 22.04/24.04.
+Voraussetzungen: Docker Engine + Compose-Plugin (Ubuntu 22.04/24.04 oder
+LXC mit Docker – dafür im PVE `pct set <CTID> -features nesting=1`).
 
 ### 1. Code hinstellen
 
 ```bash
-# z. B. per git pull aus dem Repo (kein Push durch Agenten erfolgt)
+git clone https://github.com/falkinat0r/odyssey.git /opt/odyssey
 cd /opt/odyssey
 ```
 
-### 2. Konfiguration
-
-```bash
-cp .env.example .env
-nano .env
-```
-
-Mindestens prüfen:
-
-- `ALLOWED_HOSTS`: die Hosts eintragen, die tatsächlich verwendet werden,
-  z. B. `localhost,127.0.0.1,odyssey.falk-pve.ts.net` (der Eintrag
-  `.ts.net` matcht alle Tailscale-Subdomains).
-- `WEATHER_ENABLED` + `WEATHER_LAT`/`WEATHER_LON`: leer lassen bzw. auf
-  `false`, wenn ohne Wetter betrieben werden soll (voll funktionsfähig,
-  keine externen Anfragen).
-
-### 3. Start
+### 2. Start – ein Befehl, keine Konfiguration nötig
 
 ```bash
 docker compose up -d --build
-docker compose ps          # web + weather-worker, beide "running"/"healthy"
+docker compose ps            # web + weather-worker, beide "running"/"healthy"
 curl -s http://127.0.0.1:8080/healthz
 # -> {"quests":36,"status":"ok"}
 ```
 
-Der Web-Dienst bindet **nur an 127.0.0.1:8080** – er ist im LAN nicht
-erreichbar. Der Wetter-Worker holt beim Start und alle 30 Minuten; ohne
-Konfiguration bleibt er im Ruhezustand (keine externen Anfragen).
+Ohne `.env` gelten sichere Standardwerte (in `compose.yaml` als
+Interpolations-Defaults definiert):
 
-### 4. Privater Zugriff über Tailscale
+- Port-Bindung **nur** `127.0.0.1:8080` (im LAN nicht erreichbar),
+- Wetter **ohne** Koordinaten → keine externen Anfragen (App voll nutzbar),
+- `SECRET_KEY` wird zur Laufzeit im Daten-Volume erzeugt (`/data/.secret_key`),
+- Host-Allowlist enthält `.ts.net` (passt zu `tailscale serve`).
 
-Auf dem Host:
+Optionale Anpassung: `.env` im Projektstamm anlegen (Vorlage:
+`.env.example`). Docker Compose liest `.env` automatisch und setzt die Werte
+per Interpolation in `compose.yaml`. Beispiel für Wetter + eigene Hosts:
+
+```bash
+cp .env.example .env
+nano .env    # WEATHER_LAT/WEATHER_LON setzen, ALLOWED_HOSTS anpassen
+docker compose up -d --build
+```
+
+Der Wetter-Worker holt beim Start und alle 30 Minuten; ohne Konfiguration
+bleibt er im Ruhezustand (keine externen Anfragen, keine Restart-Schleife).
+
+### 3. Privater Zugriff über Tailscale
+
+Auf dem Host (bzw. im Container-Host, falls Docker dort läuft):
 
 ```bash
 tailscale serve --bg 8080        # HTTPS-Endpunkt im Tailnet
@@ -58,20 +66,20 @@ Danach auf dem Handy `https://<host>.<tailnet>.ts.net/` öffnen. Das
 Webmanifest macht die App zum Installieren auf dem Startbildschirm tauglich
 (PWA-Basics).
 
-### 5. Update
+### 4. Update
 
 ```bash
 cd /opt/odyssey
-git pull                                  # oder neue Release-Kopie
+git pull
 docker compose build web weather-worker
-docker compose up -d                       # wird neu erzeugt; Datenvolume bleibt
+docker compose up -d            # wird neu erzeugt; Datenvolume bleibt
 curl -s http://127.0.0.1:8080/healthz
 ```
 
 Das Schema wird beim Start idempotent migriert
 (`CREATE … IF NOT EXISTS`); bestehende Daten bleiben erhalten.
 
-### 6. Backup / Restore / Rollback
+### 5. Backup / Restore / Rollback
 
 Einziger Zustand ist die SQLite-Datei im Volume `odyssey-data`:
 
@@ -94,7 +102,7 @@ Verifizierung nach einem Restore: `/history` und `/progress` müssen dieselben
 Einträge wie vor dem Backup zeigen (durch automatisierten Test abgedeckt:
 Backup-Datei → leeres Volume → identischer Zustand).
 
-### 7. Logs / Fehlersuche
+### 6. Logs / Fehlersuche
 
 ```bash
 docker compose logs -f web
@@ -109,43 +117,51 @@ docker compose logs -f weather-worker
 
 ## Variante B: LXC-Container (ohne Docker)
 
-Wenn ein nackter Proxmox-LXC statt Docker bevorzugt wird:
+Ein nackter Proxmox-LXC (Debian 12/Ubuntu 24.04, unprivileged, 1–2 GB RAM,
+8 GB Disk; Nesting dafür nicht nötig). Installation mit **einem** Befehl –
+das Skript `deploy/install-lxc.sh` ist idempotent und macht:
 
-1. **CT anlegen** (Debian 12/Ubuntu 24.04, unprivileged, 1–2 GB RAM,
-   8 GB Disk; **Nesting dafür nicht nötig**).
-2. Im CT: Python 3.12+, `python3 -m venv /opt/odyssey/.venv`,
-   `pip install -r requirements.txt` (Gunicorn zieht mit).
-3. Systemd-Unit `/etc/systemd/system/odyssey.service`:
+1. Systembenutzer `odyssey` anlegen,
+2. Verzeichnisse `/opt/odyssey` (Code), `/var/lib/odyssey` (Daten),
+   `/etc/odyssey` (Konfiguration),
+3. Python-Venv + Abhängigkeiten (Gunicorn zieht mit),
+4. `/etc/odyssey/odyssey.env` anlegen (falls nicht vorhanden – wird nie
+   überschrieben),
+5. systemd-Units installieren (aus `deploy/`):
+   - `odyssey-web.service` (Gunicorn, nur 127.0.0.1:8080, gehärtet:
+     `ProtectSystem=strict`, `NoNewPrivileges`, `PrivateTmp`),
+   - `odyssey-weather.service` + `odyssey-weather.timer` (Einmallauf
+     `weather-fetch` alle 30 Minuten; ohne Wetter-Konfiguration Exit 0 =
+     gültiger Ruhezustand, kein „failed"-Unit),
+6. Ersten Wetterabruf versuchen (best effort).
 
-   ```ini
-   [Unit]
-   Description=ODYSSEY Sidequest-Generator
-   After=network-online.target
+Ausführung (aus dem Repo-Stamm, als root):
 
-   [Service]
-   User=odyssey
-   Group=odyssey
-   WorkingDirectory=/opt/odyssey
-   Environment=ODYSSEY_DB=/var/lib/odyssey/odyssey.db
-   EnvironmentFile=/etc/odyssey/odyssey.env
-   ExecStart=/opt/odyssey/.venv/bin/gunicorn --bind 127.0.0.1:8080 \
-     --workers 2 --threads 4 --timeout 30 wsgi:app
-   Restart=on-failure
+```bash
+git clone https://github.com/falkinat0r/odyssey.git /opt/odyssey-src
+cd /opt/odyssey-src
+sudo bash deploy/install-lxc.sh
+```
 
-   [Install]
-   WantedBy=multi-user.target
-   ```
+Danach identisch zu Variante A: `tailscale serve --bg 8080`, Healthcheck
+`curl -s http://127.0.0.1:8080/healthz`.
 
-4. Wetter-Worker als Timer/Service analog (`ExecStart=… flask --app wsgi
-   weather-worker`) oder als zweiten Gunicorn-Prozess entfallen lassen und
-   stattdessen einen Cron-Job alle 30 Minuten `flask --app wsgi
-   weather-fetch` laufen lassen.
-5. Reverse-Proxy (Caddy/nginx) oder `tailscale serve` auf 127.0.0.1:8080.
-6. Backup: `sqlite3 /var/lib/odyssey/odyssey.db ".backup …"` (bzw.
-   WAL-Checkpoint + Dateikopie) in ein zweites Verzeichnis/Volume.
+Wetter nachträglich konfigurieren:
+
+```bash
+sudoedit /etc/odyssey/odyssey.env   # WEATHER_LAT/WEATHER_LON eintragen
+sudo systemctl restart odyssey-web
+systemctl start odyssey-weather.service   # erster Abruf sofort
+```
+
+Backup: `sqlite3 /var/lib/odyssey/odyssey.db ".backup /pfad/zum/backup.db"`
+(bzw. WAL-Checkpoint + Dateikopie) in ein zweites Verzeichnis/Volume.
+Das Restore-Verhalten ist durch Tests abgedeckt (identischer Zustand
+nach Restore).
 
 ## Was ein Agent hier nicht tut
 
 - Kein `docker compose up` auf echtem Homelab, keine PVE-API-Aufrufe,
-  kein Tailscale-Konfig-Wechsel, kein Push – all das braucht die explizite
-  Freigabe des Betreibers.
+  kein Tailscale-Konfig-Wechsel – all das braucht die explizite Freigabe
+  des Betreibers. Ein Push zum Remote erfolgt nur nach ausdrücklicher
+  Freigabe im Gespräch.

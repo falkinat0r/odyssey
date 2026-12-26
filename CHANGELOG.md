@@ -45,8 +45,10 @@ bis V0.1abnahme `V0.x`, danach semantisch.
   Homescreen-tauglich; dünnes JavaScript-Layer (Fetch-Submit, Toasts,
   Filter-Autosave) – ohne JS voll funktionsfähig.
 - **Betrieb:** Dockerfile (unprivilegiert, Healthcheck), `compose.yaml`
-  (web + weather-worker, Volume `/data`, Bindung nur 127.0.0.1:8080),
-  `.env.example` ohne Geheimnisse.
+  (web + weather-worker, Volume `/data`, Bindung nur 127.0.0.1:8080,
+  **konfigurationsfrei startbar**: Defaults per Interpolation, `.env`
+  optional), `.env.example` ohne Geheimnisse, `deploy/` mit LXC-Installation
+  (`install-lxc.sh`, systemd-Units `odyssey-web`/`odyssey-weather` + Timer).
 - **Tests:** 153 pytest-Tests (Engine-Reproduzierbarkeit, Abnahmeptest-
   Fixtures, API/Idempotenz/Parallelität, CSV-Vertrag, Wetter-Fixtures,
   Gamification-Schwellen, Persistenz/Restore).
@@ -60,6 +62,11 @@ bis V0.1abnahme `V0.x`, danach semantisch.
   Engine-`QuestRow` (Schnittstelle vereinheitlicht).
 - Wetter-Worker endet ohne Konfiguration nicht mehr, sondern bleibt im
   Ruhezustand (keine Restart-Schleife im Compose-Dienst).
+- `flask weather-fetch`: Exit-Code 0 bei „nicht konfiguriert" (gültiger
+  Ruhezustand, damit der systemd-Timer nicht als fehlgeschlagen gilt);
+  Exit-Code 1 nur bei wirklich fehlgeschlagenem Abruf.
+- Live-Verifikation des Open-Meteo-Abrufs gegen die echte API bestanden
+  (Cache mit 48 Stundenpunkten + Sonnenauf/-untergang gefüllt).
 
 ### Nicht durchgeführt / bekannte Grenzen
 

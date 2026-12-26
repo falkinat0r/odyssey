@@ -29,7 +29,15 @@ def _fetch_once(fetch_fn=None) -> tuple[bool, str]:
 @click.command("weather-fetch")
 @with_appcontext
 def weather_fetch() -> None:
-    """Einmaliger Wetterabruf (manuelles Prüfen, Healthchecks)."""
+    """Einmaliger Wetterabruf (Timer, manuelles Prüfen, Healthchecks).
+
+    Exit-Code: 0 = Erfolg oder „nichts zu tun" (nicht konfiguriert – ein
+    gültiger Ruhezustand, kein Fehler); 1 = Abruf wirklich fehlgeschlagen.
+    """
+    cfg = current_app.config["ODYSSEY_CONFIG"]
+    if not cfg.weather_configured:
+        click.echo("Wetter nicht konfiguriert oder deaktiviert – keine externen Anfragen.")
+        return
     ok, message = _fetch_once()
     click.echo(message)
     if not ok:

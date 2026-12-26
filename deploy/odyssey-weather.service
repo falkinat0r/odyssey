@@ -1,0 +1,19 @@
+[Unit]
+Description=ODYSSEY Wetterabruf (Einmallauf, von odyssey-weather.timer gestartet)
+
+[Service]
+Type=oneshot
+User=odyssey
+Group=odyssey
+WorkingDirectory=/opt/odyssey
+Environment=ODYSSEY_DB=/var/lib/odyssey/odyssey.db
+EnvironmentFile=/etc/odyssey/odyssey.env
+# Ohne Wetter-Konfiguration: Exit 0 mit Meldung (gültiger Ruhezustand).
+# Bei fehlgeschlagenem Abruf: Exit 1 (im Journal sichtbar, Cache bleibt alt).
+ExecStart=/opt/odyssey/.venv/bin/flask --app wsgi weather-fetch
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/odyssey
+Environment=PYTHONDONTWRITEBYTECODE=1

@@ -1,17 +1,26 @@
-# ODYSSEY – Compose-Verbund für den Homelab (PVE/Ubuntu)
+# ODYSSEY – Compose-Verbund für den Homelab (PVE/Ubuntu/LXC mit Docker)
 #
-# - web:              Gunicorn-App, nur auf 127.0.0.1:8080 gebunden
-#                     (Zugriff via Tailscale Serve/VPN, nie offen im LAN)
-# - weather-worker:   separater Prozess für den Open-Meteo-Abruf
-#                     (beim Start + alle 30 Minuten; ohne Konfiguration
-#                     bleibt er im Ruhezustand und macht keine Anfragen)
+# Start – EIN Befehl, KEINE Konfiguration nötig:
+#   docker compose up -d --build
 #
-# Shared State: eine SQLite-Datenbank im Volume /data (WAL-Modus erlaubt
-# einen Writer plus Reader über Prozessgrenzen hinweg).
+# Ohne .env gelten sichere Standardwerte: nur Loopback-Bindung, Wetter
+# deaktiviert (keine externen Anfragen), SECRET_KEY wird zur Laufzeit im
+# Daten-Volume erzeugt. Optionale Anpassung: .env im Projektstamm anlegen
+# (Vorlage: .env.example) – Docker Compose liest .env automatisch und
+# setzt die Werte per Variablen-Interpolation hier ein.
 #
-# Start:   docker compose up -d --build
+# Dienste:
+#   web:             Gunicorn-App, nur auf 127.0.0.1:8080 gebunden
+#                    (Zugriff via Tailscale Serve/VPN, nie offen im LAN)
+#   weather-worker:  Open-Meteo-Abruf beim Start + alle 30 Minuten;
+#                    ohne Koordinaten-Konfiguration im Ruhezustand
+#                    (keine externen Anfragen, keine Restart-Schleife)
+#
+# Shared State: eine SQLite-Datenbank im Volume odyssey-data unter /data.
+# Stop:    docker compose down     (Daten bleiben im Volume erhalten)
 # Logs:    docker compose logs -f web
-# Stop:    docker compose down          (Daten bleiben im Volume erhalten)
+
+name: odyssey
 
 services:
   web:
@@ -19,11 +28,22 @@ services:
     image: odyssey:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      # Host-Bindung nur Loopback; port links adjustmentbar via .env.
+      - "127.0.0.1:${ODYSSEY_HOST_PORT:-8080}:8080"
     environment:
       ODYSSEY_DB: /data/odyssey.db
-    env_file:
-      - .env
+      # Leer => App erzeugt einen starken Schlüssel und persistiert ihn
+      # im Daten-Volume (/data/.secret_key). Für stabilen Betrieb über
+      # Neustarts hinweg kann ein eigener Wert in .env gesetzt werden.
+      SECRET_KEY: ${SECRET_KEY:-}
+      # Standard erlaubt Tailscale-Subdomains (.ts.net) – passt zu
+      # "tailscale serve". Für andere Hosts in .env überschreiben.
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,.ts.net}
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
+      # Leere Koordinaten => KEINE externen Anfragen (App voll nutzbar).
+      WEATHER_LAT: ${WEATHER_LAT:-}
+      WEATHER_LON: ${WEATHER_LON:-}
+      WEATHER_LOCATION_NAME: ${WEATHER_LOCATION_NAME:-Mössingen}
     volumes:
       - odyssey-data:/data
 
@@ -34,8 +54,12 @@ services:
     command: ["flask", "--app", "wsgi", "weather-worker"]
     environment:
       ODYSSEY_DB: /data/odyssey.db
-    env_file:
-      - .env
+      SECRET_KEY: ${SECRET_KEY:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,.ts.net}
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
+      WEATHER_LAT: ${WEATHER_LAT:-}
+      WEATHER_LON: ${WEATHER_LON:-}
+      WEATHER_LOCATION_NAME: ${WEATHER_LOCATION_NAME:-Mössingen}
     volumes:
       - odyssey-data:/data
     depends_on:
