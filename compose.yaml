@@ -10,8 +10,11 @@
 # setzt die Werte per Variablen-Interpolation hier ein.
 #
 # Dienste:
-#   web:             Gunicorn-App, nur auf 127.0.0.1:8080 gebunden
-#                    (Zugriff via Tailscale Serve/VPN, nie offen im LAN)
+#   web:             Gunicorn-App; Standardmäßig nur auf 127.0.0.1:8080
+#                    gebunden (Zugriff via Tailscale Serve/VPN, nie offen
+#                    im LAN). Über ODYSSEY_BIND_IP/ODYSSEY_HOST_PORT in
+#                    .env anpassbar – Achtung: ohne Login wäre 0.0.0.0
+#                    im LAN erreichbar.
 #   weather-worker:  Open-Meteo-Abruf beim Start + alle 30 Minuten;
 #                    ohne Koordinaten-Konfiguration im Ruhezustand
 #                    (keine externen Anfragen, keine Restart-Schleife)
@@ -28,8 +31,11 @@ services:
     image: odyssey:latest
     restart: unless-stopped
     ports:
-      # Host-Bindung nur Loopback; port links adjustmentbar via .env.
-      - "127.0.0.1:${ODYSSEY_HOST_PORT:-8080}:8080"
+      # Bind-Adresse und Host-Port adjustmentbar via .env (Defaults: nur
+      # Loopback, Port 8080). Achtung bei 0.0.0.0: die App hat KEIN Login –
+      # sie wäre im gesamten LAN erreichbar. Nur bewusst setzen
+      # (siehe docs/DEPLOYMENT.md → Fehlersuche/Sicherheit).
+      - "${ODYSSEY_BIND_IP:-127.0.0.1}:${ODYSSEY_HOST_PORT:-8080}:8080"
     environment:
       ODYSSEY_DB: /data/odyssey.db
       # Leer => App erzeugt einen starken Schlüssel und persistiert ihn

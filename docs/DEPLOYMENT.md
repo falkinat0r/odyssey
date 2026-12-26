@@ -109,14 +109,26 @@ docker compose logs -f web
 docker compose logs -f weather-worker
 ```
 
-- `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
-  einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
+- `400 {"error": "Host nicht erlaubt."}`: der `Host`-Header der Anfrage
+  (Host oder IP in der Browser-URL, Port egal) steht nicht in
+  `ALLOWED_HOSTS`. Eintrag in `.env` ergänzen, z. B.
+  `ALLOWED_HOSTS=localhost,127.0.0.1,.ts.net,192.168.178.50`, dann
+  `docker compose up -d` (Container wird mit neuen Variablen neu erzeugt;
+  `restart` reicht nicht). Hinweis: Die Prüfung ist ein Host-Header-Gate
+  (DNS-Rebinding-Schutz), keine Zugangskontrolle – die App hat kein Login.
 - `failed to bind host port 127.0.0.1:8080: address already in use`: auf dem
   Host lauscht schon etwas auf 8080. Finden: `sudo ss -tlnp 'sport = :8080'`.
   Dann entweder den Konflikt-Dienst stoppen oder ODYSSEY auf einen freien
   Port setzen (Container intern bleibt 8080, Healthcheck unberührt):
   `ODYSSEY_HOST_PORT=8081 docker compose up -d` oder in `.env`
   `ODYSSEY_HOST_PORT=8081` eintragen. Danach `tailscale serve --bg 8081`.
+- Bind-Adresse ändern (z. B. LAN-Zugriff statt nur Host): in `.env`
+  `ODYSSEY_BIND_IP=0.0.0.0` setzen, `docker compose up -d`. **Achtung:**
+  ohne Login wäre die App dann im gesamten LAN erreichbar;
+  `ALLOWED_HOSTS` ist kein Schutz davor. Empfohlen bleibt 127.0.0.1 +
+  `tailscale serve`.
+- `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
+  einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
 - Wetter bleibt alt: `docker compose logs weather-worker`; ohne
   Netzwerk-Egress zu api.open-meteo.com bleibt der letzte gültige Stand
   erhalten (die App bleibt nutzbar).

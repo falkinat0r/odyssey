@@ -64,6 +64,10 @@ docker compose up -d --build
   `.env.example` anlegen (Compose liest sie automatisch).
 - Port 8080 auf dem Host belegt? `ODYSSEY_HOST_PORT=8081 docker compose
   up -d` (Container intern bleibt 8080; danach `tailscale serve --bg 8081`).
+- „Host nicht erlaubt." (400)? Der aufgerufene Host/die IP steht nicht in
+  `ALLOWED_HOSTS` – in `.env` ergänzen, dann `docker compose up -d`.
+- LAN-Zugriff statt nur Host? `ODYSSEY_BIND_IP=0.0.0.0` in `.env` setzen –
+  Achtung: ohne Login dann im ganzen LAN erreichbar (docs/DEPLOYMENT.md).
 
 Alternativ ohne Docker (LXC): `sudo bash deploy/install-lxc.sh` – ein
 idempotentes Skript für Benutzer, Venv, systemd-Units und Timer.

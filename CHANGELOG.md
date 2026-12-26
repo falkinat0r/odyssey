@@ -62,6 +62,9 @@ bis V0.1abnahme `V0.x`, danach semantisch.
   Engine-`QuestRow` (Schnittstelle vereinheitlicht).
 - Wetter-Worker endet ohne Konfiguration nicht mehr, sondern bleibt im
   Ruhezustand (keine Restart-Schleife im Compose-Dienst).
+- `compose.yaml`: Bind-Adresse per `ODYSSEY_BIND_IP` konfigurierbar
+  (Default 127.0.0.1); Host-Port per `ODYSSEY_HOST_PORT`. Damit ist
+  LAN-Zugriff ohne Hand-Editing der compose-Datei möglich (pull-sicher).
 - `flask weather-fetch`: Exit-Code 0 bei „nicht konfiguriert" (gültiger
   Ruhezustand, damit der systemd-Timer nicht als fehlgeschlagen gilt);
   Exit-Code 1 nur bei wirklich fehlgeschlagenem Abruf.
