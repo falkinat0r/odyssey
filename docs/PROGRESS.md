@@ -113,9 +113,9 @@ bestehende V0.1-Oberfläche bei 5 Viewports (360×800, 390×844, 412×915,
 - ✔ Suite 153 → **187 Tests** (+34), alle grün; Browser-Verifikation
   (Playwright) je Commit-Stufe bestanden, inkl. No-JS-Pfad, 404-Seite,
   Touch-Ziele ≥ 48 px, kein horizontales Scrollen bei 360 px.
-- ✔ Vorher-/Nachher-Screenshots (9 + 10 PNG) außerhalb des Repos in
-  `%TEMP%\opencode\odyssey-before\` bzw. `…\odyssey-after\` (bewusst
-  nicht im Repo – keine Binär-Dateien im Versionsverlauf).
+- ✔ Vorher-/Nachher-Screenshots (9 + 14 PNG) außerhalb des Repos in
+  `%TEMP%\opencode\odyssey-shots\before\` bzw. `…\odyssey-shots\after\`
+  (bewusst nicht im Repo – keine Binär-Dateien im Versionsverlauf).
 
 ### Abweichung vom Pflichtenheft (freigegeben)
 

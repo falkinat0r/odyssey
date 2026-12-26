@@ -99,9 +99,16 @@ CSV-Vertrag bleiben unverändert; alte Filter werden migrationstreu
 
 - Playwright-Browser-QA über 5 Viewports (360×800, 390×844, 412×915,
   768×1024, 1440×900): kein horizontales Scrollen, keine über-
-  deckenden Elemente, Touch-Ziele ≥ 48 px, leere Toasts behoben,
-  No-JS-Formulare funktionsfähig. Vorher-/Nachher-Screenshots liegen
-  außerhalb des Repos (Temp-Verzeichnis, siehe `docs/PROGRESS.md`).
+  deckenden Elemente (Okklusionsprüfung `elementFromPoint`),
+  Touch-Ziele ≥ 48 px, Textkontrast ≥ 4,5:1 in beiden Farbschemata
+  (gerechnet aus Computed Styles), leere Toasts behoben, No-JS-
+  Formulare funktionsfähig. Zusätzlich: Live-Zählung == Engine-Zählung
+  (`/filter-count` vs. `/state`, drei Filterkombinationen), Race-Bedingung
+  (4 parallele Draws → höchstens eine offene Karte), Netzwerk-
+  Unterbrechung (`/filter-count` abgebrochen → kein leerer Toast,
+  Seite bleibt funktionsfähig), Empty-State überlebt Reload.
+  Vorher-/Nachher-Screenshots liegen außerhalb des Repos (Temp-
+  Verzeichnis, siehe `docs/PROGRESS.md`).
 - Suite: **187 pytest-Tests** (V0.1.1: +34 gegenüber V0.1), alle grün.
   Neue Tests: Filtermodell/Migration, Live-Zählung, Wetterstrip nur
   mit frischem Cache, Empty-Relax-Optionen, Started-Ansicht.
