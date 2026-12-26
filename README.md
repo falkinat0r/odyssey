@@ -61,10 +61,12 @@ docker compose up -d --build
 - Wetter-Worker: eigener Dienst (`flask weather-worker`), ohne Konfiguration
   im Ruhezustand (keine externen Anfragen)
 - Ohne `.env`: sichere Standardwerte; für Wetter/andere Hosts `.env` aus
-  `.env.example` anlegen (Compose liest sie automatisch)
+  `.env.example` anlegen (Compose liest sie automatisch).
+- Port 8080 auf dem Host belegt? `ODYSSEY_HOST_PORT=8081 docker compose
+  up -d` (Container intern bleibt 8080; danach `tailscale serve --bg 8081`).
 
 Alternativ ohne Docker (LXC): `sudo bash deploy/install-lxc.sh` – ein
-Idempotenz-Skript für Benutzer, Venv, systemd-Units und Timer.
+idempotentes Skript für Benutzer, Venv, systemd-Units und Timer.
 
 Vollständige Anleitung (inkl. Proxmox-LXC-Variante ohne Docker):
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

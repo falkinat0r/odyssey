@@ -111,6 +111,12 @@ docker compose logs -f weather-worker
 
 - `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
   einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
+- `failed to bind host port 127.0.0.1:8080: address already in use`: auf dem
+  Host lauscht schon etwas auf 8080. Finden: `sudo ss -tlnp 'sport = :8080'`.
+  Dann entweder den Konflikt-Dienst stoppen oder ODYSSEY auf einen freien
+  Port setzen (Container intern bleibt 8080, Healthcheck unberührt):
+  `ODYSSEY_HOST_PORT=8081 docker compose up -d` oder in `.env`
+  `ODYSSEY_HOST_PORT=8081` eintragen. Danach `tailscale serve --bg 8081`.
 - Wetter bleibt alt: `docker compose logs weather-worker`; ohne
   Netzwerk-Egress zu api.open-meteo.com bleibt der letzte gültige Stand
   erhalten (die App bleibt nutzbar).
