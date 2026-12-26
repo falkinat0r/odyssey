@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ code }} · ODYSSEY{% endblock %}
+
+{% block main %}
+  <section class="page page-error">
+    <h1 class="page-title">{{ code }}</h1>
+    <p class="page-empty">{{ message }}</p>
+    <p><a class="text-button" href="{{ url_for('odyssey.index') }}">Zurück zur Startseite</a></p>
+  </section>
+{% endblock %}

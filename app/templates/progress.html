@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Fortschritt · ODYSSEY{% endblock %}
+
+{% block main %}
+  <section class="page">
+    <h1 class="page-title">Fortschritt</h1>
+
+    <div class="progress-hero">
+      <p class="progress-level">Level {{ info.level }}</p>
+      <div class="xp-bar" role="progressbar" aria-label="Fortschritt zum nächsten Level"
+           aria-valuenow="{{ info.xp_in_level }}" aria-valuemin="0" aria-valuemax="100"
+           style="--xp: {{ info.xp_in_level }}">
+        <div class="xp-bar-fill"></div>
+      </div>
+      <p class="progress-xp">{{ info.xp_in_level }}/100 XP · insgesamt {{ info.xp_total }} XP</p>
+    </div>
+
+    <h2 class="section-title">Erfolge</h2>
+    <ul class="achievement-list">
+      {% for achievement in achievements %}
+        <li class="achievement {{ 'achievement--unlocked' if achievement.unlocked }}">
+          <span class="achievement-status" aria-hidden="true">
+            {% if achievement.unlocked %}
+              <svg class="icon icon--accent"><use href="#i-check"></use></svg>
+            {% else %}
+              <svg class="icon icon--muted"><use href="#i-compass"></use></svg>
+            {% endif %}
+          </span>
+          <span class="achievement-body">
+            <span class="achievement-name">{{ achievement.name }}</span>
+            <span class="achievement-desc">{{ achievement.beschreibung }}</span>
+          </span>
+          <span class="achievement-date">
+            {% if achievement.date %}{{ achievement.date }}{% else %}<span class="achievement-locked">Noch offen</span>{% endif %}
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <p class="progress-stats">
+      Abgeschlossen: {{ counts.done }} · Abgebrochen: {{ counts.aborted }}
+    </p>
+  </section>
+{% endblock %}

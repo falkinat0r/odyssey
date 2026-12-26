@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}ODYSSEY · Sidequest{% endblock %}
+
+{% block topbar_right %}
+  <a class="level-link" href="{{ url_for('odyssey.progress') }}">
+    Level {{ state.progress.level }} · {{ state.progress.xp_in_level }}/100 XP
+  </a>
+{% endblock %}
+
+{% block attribution %}
+  {% if state.run and state.run.weather_line %}
+    <p class="attribution">
+      Wetterdaten von
+      <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a>
+      ({{ license_label }}) · eigene Verdichtung
+    </p>
+  {% endif %}
+{% endblock %}
+
+{% block main %}
+  <div id="app" data-view="{{ state.view }}">
+    {% if state.view == 'offered' or state.view == 'started' %}
+      {% include '_card.html' %}
+    {% elif state.view == 'confirmed' %}
+      {% include '_confirmation.html' %}
+    {% elif state.view == 'empty' %}
+      {% include '_empty.html' %}
+    {% else %}
+      {% include '_idle.html' %}
+    {% endif %}
+
+    {% if state.message %}
+      <p class="toast toast--info" role="status">{{ state.message }}</p>
+    {% endif %}
+
+    {% if state.empty_pool and state.run %}
+      {# Erfolgloses Neuziehen: Karte bleibt bestehen, Erklärung + Folgeaktionen #}
+      <div class="empty-hint">
+        <p class="empty-hint-message">{{ state.empty_pool.message }}</p>
+        {% if state.empty_pool.next_free %}
+          <p class="empty-hint-next">Nächste Freigabe: {{ state.empty_pool.next_free }}</p>
+        {% endif %}
+        {% if state.empty_pool.ignore_allowed %}
+          <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+            <input type="hidden" name="ignore_cooldowns" value="1">
+            <button type="submit" class="text-button">Trotzdem ziehen (Pausen ignorieren)</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if state.undo_hide %}
+      <form method="post" action="{{ url_for('odyssey.unhide', quest_id=state.undo_hide.quest_id) }}" data-js-enhance class="undo-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ state.undo_hide.action_id }}">
+        <button type="submit" class="text-button">
+          „{{ state.undo_hide.titel }}“ wieder einblenden
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div id="toast" class="toast toast--error" role="alert" hidden></div>
+{% endblock %}

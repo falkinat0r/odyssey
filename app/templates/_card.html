@@ -1,0 +1,72 @@
+{# Die Quest-Karte. Auftrag immer sichtbar (ohne Aufklappen), maximal eine Wetterzeile. #}
+<article class="card {{ 'card--started' if state.view == 'started' }}" aria-live="polite">
+  <p class="card-kicker">
+    {% if state.view == 'started' %}Laufende Sidequest{% else %}Deine Sidequest{% endif %}
+  </p>
+  <h1 class="card-title">{{ state.run.quest.titel }}</h1>
+  <p class="card-auftrag">{{ state.run.quest.auftrag }}</p>
+
+  <p class="card-meta">
+    <span class="meta-item">
+      <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+      {{ state.run.quest.minuten }} Min
+    </span>
+    <span class="meta-item">
+      <svg class="icon" aria-hidden="true"><use href="#i-euro"></use></svg>
+      {{ state.run.quest.euro_label }}
+    </span>
+    <span class="meta-item">
+      <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+      {{ state.run.quest.ort_label }}
+    </span>
+    <span class="meta-item">
+      <svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg>
+      {{ state.run.quest.thema }}
+    </span>
+    {% if state.run.sun_event_label %}
+      <span class="meta-item meta-item--sun">
+        <svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>
+        {{ state.run.sun_event_label }}
+      </span>
+    {% endif %}
+  </p>
+
+  {% if state.run.weather_line %}
+    <p class="card-weather">{{ state.run.weather_line }}</p>
+  {% endif %}
+
+  {% if state.view == 'started' %}
+    <div class="card-actions">
+      <form method="post" action="{{ url_for('odyssey.done_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+        <button type="submit" class="btn btn-primary">Abschließen</button>
+      </form>
+      <form method="post" action="{{ url_for('odyssey.abort_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+        <button type="submit" class="text-button text-button--muted">Abbrechen</button>
+      </form>
+    </div>
+  {% else %}
+    <div class="card-actions">
+      <form method="post" action="{{ url_for('odyssey.start_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+        <button type="submit" class="btn btn-primary">Starten</button>
+      </form>
+      <div class="card-secondary">
+        <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance class="card-action-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+          <button type="submit" class="text-button">Neu ziehen</button>
+        </form>
+        <form method="post" action="{{ url_for('odyssey.hide_run', run_id=state.run.id) }}" data-js-enhance class="card-action-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+          <button type="submit" class="text-button text-button--muted">Dauerhaft ausblenden</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+</article>

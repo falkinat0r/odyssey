@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Lokale Daten und Geheimnisse
+data/
+.env
+*.db
+*.db-wal
+*.db-shm
+.secret_key
+
+# Editoren / Betriebssystem
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# Testartefakte
+tests/.artifacts/
+playwright-report/
+test-results/

@@ -1,0 +1,28 @@
+{# Leerer Pool: aktive Filter, nächste Freigabe, bewusste Folgeaktionen. #}
+<section class="empty">
+  <h1 class="empty-title">Keine passende Quest</h1>
+  <p class="empty-message">{{ state.empty_pool.message }}</p>
+  {% if state.empty_pool.next_free %}
+    <p class="empty-next">Nächste Freigabe: {{ state.empty_pool.next_free }}</p>
+  {% endif %}
+  <p class="empty-filters">Aktive Filter: {{ filters_label(state.filters) }}</p>
+  <div class="empty-actions">
+    {% if state.empty_pool.ignore_allowed %}
+      <form method="post" action="{{ url_for('odyssey.draw') }}" data-js-enhance>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+        <input type="hidden" name="ignore_cooldowns" value="1">
+        <button type="submit" class="btn btn-primary">Trotzdem ziehen</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('odyssey.update_settings') }}" data-js-enhance>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action_id" value="{{ uuid_hex() }}">
+      <input type="hidden" name="mode" value="kurz">
+      <input type="hidden" name="max_minutes" value="">
+      <input type="hidden" name="budget" value="">
+      <input type="hidden" name="ort" value="egal">
+      <button type="submit" class="text-button">Filter zurücksetzen</button>
+    </form>
+  </div>
+</section>

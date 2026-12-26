@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#245443">
+  <meta name="color-scheme" content="light">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}ODYSSEY · Sidequest{% endblock %}</title>
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icons/favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    {% include '_icons.html' %}
+  </svg>
+  <div class="shell">
+    <header class="topbar">
+      <a class="wordmark" href="{{ url_for('odyssey.index') }}">ODYSSEY</a>
+      {% block topbar_right %}{% endblock %}
+    </header>
+    <main class="content" id="content">
+      {% block main %}{% endblock %}
+    </main>
+    <footer class="footer">
+      <nav class="footer-nav" aria-label="Sekundäre Navigation">
+        <a href="{{ url_for('odyssey.history') }}">Verlauf</a>
+        <span aria-hidden="true">·</span>
+        <a href="{{ url_for('odyssey.manage') }}">Verwaltung</a>
+      </nav>
+      {% block attribution %}{% endblock %}
+    </footer>
+  </div>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

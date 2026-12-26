@@ -1,0 +1,37 @@
+id;titel;auftrag;thema;minuten;euro;ort;zeit;aktiv
+sq001;Rot im Abendlicht;Pack eine fertig gebratene Rote im Brötchen ein. Geh zu den Bänken am Schloßbuckel über Öschingen und schau beim Essen zu, wie sich das Licht am Albtrauf verändert.;Alb;90;6;draussen;abend;1
+sq002;Fliegerpause;Nimm eine Thermoskanne mit zur Picknickstelle auf der Farrenberg-Hochfläche. Zeichne die Horizontlinie auf eine Serviette und gib dem Bild einen Namen.;Alb;120;3;draussen;tag;1
+sq003;Postkarte aus der Heimat;Geh vom Wanderparkplatz Bachhalde zur Wiese am Schömbergweg. Mach dort ein Foto, das du als Urlaubskarte verschicken würdest.;Alb;90;0;draussen;tag;1
+sq004;Öschingen in drei Farben;Geh eine Runde durchs Dorf. Fotografiere je ein Detail in Rostrot, Moosgrün und Himmelblau. Stell die drei Bilder nebeneinander.;Foto;30;0;draussen;tag;1
+sq005;Der letzte Kilometer;Lauf die letzte Ecke deines üblichen Heimwegs rückwärts in der Reihenfolge ab. Such ein Detail, an dem du sonst vorbeifährst.;Alb;20;0;draussen;tag;1
+sq006;Cover ohne Band;Geh vor die Tür und fotografiere einen Schatten im Quadrat. Denk dir einen Bandnamen und den Titel der ersten Platte aus.;Foto;15;0;draussen;tag;1
+sq007;Fünf Minuten Öschingen;Setz dich draußen hin und notiere fünf Geräusche in ihrer Reihenfolge. Welches würdest du als Intro für einen Heimatfilm nehmen?;Audio;10;0;draussen;egal;1
+sq008;Blaue Stunde;Such eine beleuchtete Straße und mach vom Gehweg aus zwei Bilder mit identischem Ausschnitt im Abstand von zehn Minuten. Wähle das bessere.;Foto;30;0;draussen;abend;1
+sq009;Der Subaru im Katalog;Fotografiere am geparkten Legacy ein Detail, das nach 1999 aussieht. Schreib eine herrlich übertriebene Werbezeile dazu.;Auto;15;0;draussen;tag;1
+sq010;Rallye zu Fuß;Mach einen Spaziergang und zeichne fünf Abzweigungen als Roadbook mit Pfeilen und markanten Punkten. Finde damit den Rückweg.;Reise;45;0;draussen;tag;1
+sq011;Kaffee am Ortsrand;Pack Kaffee in eine Thermoskanne und lauf bis zum letzten Haus einer Straße. Trink ihn mit Blick zurück auf den Ort.;Alb;45;2;draussen;tag;1
+sq012;Ein Ort wie im Ausland;Such in Mössingen zu Fuß einen Bildausschnitt, der genauso gut in Südfrankreich liegen könnte. Gib ihm einen französischen Ortsnamen.;Foto;60;0;draussen;tag;1
+sq013;B-Seite;Zieh blind eine Platte aus dem Regal. Hör die B-Seite am Stück und kür einen Song für die nächste Autofahrt.;Audio;30;0;drinnen;egal;1
+sq014;Echo aus dem Archiv;Öffne Last.fm an einem Tag vor einem Jahr. Hör den ersten vergessenen Titel und entscheide, ob er wieder in die Rotation kommt.;Audio;10;0;drinnen;egal;1
+sq015;Apollo auf Wanderschaft;Spiel denselben Song in zwei Räumen ab. Such in jedem Raum den Platz, an dem die Stimme am klarsten klingt.;Audio;15;0;drinnen;egal;1
+sq016;Küchenradio;Stell drei Songs für eine imaginäre Nachtsendung zusammen. Sprich zwischen zwei Titeln eine zehnsekündige Moderation ins Handy.;Audio;20;0;drinnen;abend;1
+sq017;Pamir in einem Bild;Öffne deine Reisebilder und suche ein unspektakuläres Foto mit einer guten Geschichte. Schreib drei Sätze für die Rückseite.;Reise;15;0;drinnen;egal;1
+sq018;Desert Rebels Spezialprüfung;Nimm eine Karte von Spanien und erfinde für eine Etappe eine Fotochallenge, die ohne Geld und im Stand lösbar ist.;Reise;15;0;drinnen;egal;1
+sq019;Armaturenbrett 1999;Zeichne das Cockpit deines Subaru aus dem Gedächtnis. Vergleiche es danach mit einem Foto und markiere den größten Irrtum.;Auto;15;0;drinnen;egal;1
+sq020;Die schlechteste Expedition;Zieh drei Gegenstände aus der Küchenschublade. Erfinde eine Panne am Pamir, bei der ausgerechnet diese drei Dinge die Helden wären.;Reise;10;0;drinnen;egal;1
+sq021;Orakel von Olympus;Lass ein lokales Sprachmodell aus den Namen atlas, poseidon und apollo eine griechische Tragödie in fünf Zeilen machen. Lies sie mit ernster Stimme vor.;Technik;15;0;drinnen;egal;1
+sq022;Das Geräusch des Rechenzentrums;Nimm zehn Sekunden Lüfterrauschen aus deinem Homelab auf. Gib der Aufnahme einen möglichst pompösen Namen für ein Ambient-Album.;Technik;5;0;drinnen;egal;1
+sq023;GTÖ auf Papier;Zeichne eine fiktive Karte von Öschingen mit drei Orten. Erfinde eine Mission, die im Freibad beginnt und bei der Feuerwehr endet.;Spiel;20;0;drinnen;egal;1
+sq024;Blindverkostung für einen;Bereite zwei unterschiedlich gewürzte Varianten desselben Brotaufstrichs zu. Dreh den Teller mit geschlossenen Augen und kür den Sieger.;Genuss;15;3;drinnen;egal;1
+sq025;Restaurant zum Rest;Mach aus drei vorhandenen Zutaten einen kleinen Snack. Richte ihn wie im Sternerestaurant an und fotografiere die Menükarte dazu.;Genuss;25;0;drinnen;egal;1
+sq026;Konzert mit Licht aus;Leg das Handy außer Reichweite und hör im Dunkeln einen langen Live-Track. Achte nur auf das Publikum.;Audio;10;0;drinnen;abend;1
+sq027;Ein Gruß von unterwegs;Schick jemandem ein altes gemeinsames Reisefoto und dazu genau einen Satz, an den ihr euch beide erinnert. Mit dem Abschicken ist die Quest erledigt.;Kontakt;5;0;drinnen;egal;1
+sq028;Tauschgeschäft;Schick einem Freund einen wenig bekannten Song mit der Bitte um einen Gegentipp. Hör deinen eigenen Vorschlag noch einmal ganz an.;Kontakt;10;0;drinnen;egal;1
+sq029;Tonspur für den Alltag;Geh einmal um den Block und such drei Geräusche, die zusammen ein Schlagzeug ergeben könnten. Klopf den Rhythmus zu Hause nach.;Audio;20;0;draussen;egal;1
+sq030;Pilotfolge;Nimm eine 60-Sekunden-Sprachnachricht nur für dich auf. Erzähl vom heutigen Tag so, als wäre er die erste Etappe einer Rallye.;Spiel;5;0;drinnen;egal;1
+sq031;Frühstück vor der Welt;Pack ein Frühstück ein und geh zu einem nahen freien Blick nach Osten. Sei vor Sonnenaufgang da und beobachte, welche Farbe zuerst verschwindet.;Alb;150;5;draussen;sunrise;1
+sq032;Abspann am Albtrauf;Nimm ein Vesper mit zu einem vertrauten Aussichtspunkt in höchstens 25 Minuten Entfernung. Schau der Sonne beim Untergehen zu und geh auf einem vertrauten beleuchteten Weg zurück.;Alb;135;5;draussen;sunset;1
+sq033;Die unbekannte Nachbargemeinde;Fahr in einen Nachbarort, den du sonst nur durchquerst. Erkunde ihn zu Fuß und zeichne eine Karte mit drei Orten, die du einem Besucher zeigen würdest.;Reise;180;10;draussen;tag;1
+sq034;Tübingen als Filmkulisse;Fahr nach Tübingen und lauf vom Neckar in die Altstadt. Fotografiere fünf Schauplätze für einen fiktiven Krimi und erfinde beim Mittagessen die Auflösung.;Foto;300;25;draussen;tag;1
+sq035;Alb ohne Navi-Stimme;Plane im Stand eine kleine Rundfahrt über drei Orte auf der Alb. Halt in jedem Ort für einen Spaziergang und kür am Ende die schönste Pause.;Auto;360;30;draussen;tag;1
+sq036;Fernweh vor der Haustür;Wähle eine bekannte ausgeschilderte Halbtagestour in deiner Nähe. Pack ein Vesper ein und halte unterwegs drei Momente für einen Reisebericht in genau sechs Sätzen fest.;Reise;300;10;draussen;tag;1

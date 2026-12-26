@@ -1,0 +1,6 @@
+# Laufzeit-Abhängigkeiten (bewusst minimal gehalten)
+Flask>=3.1
+tzdata>=2025.1
+# Gunicorn läuft nur auf POSIX-Systemen (Ziel: Ubuntu/Docker); auf Windows wird
+# lokal der Flask-Dev-Server verwendet.
+gunicorn>=23.0; sys_platform != "win32"

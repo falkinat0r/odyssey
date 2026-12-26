@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Verlauf · ODYSSEY{% endblock %}
+
+{% block main %}
+  <section class="page">
+    <h1 class="page-title">Verlauf</h1>
+    {% if items %}
+      <ul class="history-list">
+        {% for item in items %}
+          <li class="history-item history-item--{{ item.status }}">
+            <div class="history-head">
+              <span class="history-status">
+                {% if item.status == 'done' %}
+                  <svg class="icon icon--accent" aria-hidden="true"><use href="#i-check"></use></svg> Abgeschlossen
+                {% else %}
+                  <svg class="icon icon--muted" aria-hidden="true"><use href="#i-x"></use></svg> Abgebrochen
+                {% endif %}
+              </span>
+              <time class="history-date" datetime="{{ item.date_label }}">{{ item.date_label }}</time>
+            </div>
+            <p class="history-title">{{ item.titel }}</p>
+            <p class="history-meta">
+              {{ item.thema }} · {{ item.minuten }} Min
+              {%- if item.status == 'done' %} · +{{ item.xp }} XP{% else %} · keine XP{% endif %}
+            </p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="page-empty">Noch keine Quests in der Historie.</p>
+      <p class="page-empty-hint">Abgeschlossene und abgebrochene Quests erscheinen hier mit Datum und XP.</p>
+    {% endif %}
+  </section>
+{% endblock %}

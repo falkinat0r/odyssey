@@ -1,0 +1,431 @@
+"""Datenzugriffsschicht: Abfragen und Transaktionen für Runs, Sitzungen,
+Einstellungen, Aktionen, Import-Vorschauen und den Wetter-Cache.
+
+Diese Kapselung hält die Views dünn und macht Datenbankzugriffe testbar.
+Geschäftsregeln (Auswahl, XP, Sperrfristen) liegen in engine.py/gamification.py.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timedelta
+
+from . import db
+from .timeutil import SESSION_IDLE, parse_utc, utc_now_iso
+
+VALID_MODES = ("kurz", "abenteuer", "tagesausflug")
+VALID_ORTS = ("egal", "drinnen", "draussen")
+
+SNAPSHOT_FIELDS = ("id", "titel", "auftrag", "thema", "minuten", "euro", "ort", "zeit")
+
+
+# ---------------------------------------------------------------------------
+# Quests (Katalog)
+# ---------------------------------------------------------------------------
+
+def fetch_quests(conn: sqlite3.Connection, only_active: bool = False) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM quests"
+    if only_active:
+        sql += " WHERE aktiv = 1 AND hidden = 0"
+    sql += " ORDER BY id"
+    return conn.execute(sql).fetchall()
+
+
+def get_quest(conn: sqlite3.Connection, quest_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
+
+
+def set_quest_hidden(conn: sqlite3.Connection, quest_id: str, hidden: bool) -> bool:
+    """Ausblenden ist Nutzerzustand, kein Kataloginhalt -> keine Versionsänderung."""
+    cur = conn.execute(
+        "UPDATE quests SET hidden = ?, updated_at = ? WHERE id = ?",
+        (1 if hidden else 0, utc_now_iso(), quest_id),
+    )
+    return cur.rowcount > 0
+
+
+def set_quest_aktiv(conn: sqlite3.Connection, quest_id: str, aktiv: bool) -> bool:
+    """Aktiv-Schalter ändert Kataloginhalt -> Catalog-Version erhöhen."""
+    cur = conn.execute(
+        "UPDATE quests SET aktiv = ?, updated_at = ? WHERE id = ?",
+        (1 if aktiv else 0, utc_now_iso(), quest_id),
+    )
+    if cur.rowcount:
+        db.bump_catalog_version(conn)
+    return cur.rowcount > 0
+
+
+def quest_snapshot(quest: sqlite3.Row) -> dict:
+    """Unveränderliche Kartenkopie (Snapshot) für einen Run."""
+    return {field: quest[field] for field in SNAPSHOT_FIELDS}
+
+
+# ---------------------------------------------------------------------------
+# Sitzungen
+# ---------------------------------------------------------------------------
+
+def get_latest_session(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM sessions ORDER BY last_draw_at DESC, created_at DESC LIMIT 1"
+    ).fetchone()
+
+
+def create_session(conn: sqlite3.Connection, now: datetime) -> sqlite3.Row:
+    session_id = uuid.uuid4().hex
+    now_iso = now.isoformat(timespec="seconds")
+    conn.execute(
+        "INSERT INTO sessions(id, created_at, last_draw_at) VALUES (?, ?, ?)",
+        (session_id, now_iso, now_iso),
+    )
+    return conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+
+
+def has_open_run(conn: sqlite3.Connection, session_id: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM runs WHERE session_id = ? AND status IN ('offered', 'started') LIMIT 1",
+        (session_id,),
+    ).fetchone()
+    return row is not None
+
+
+def get_or_create_session(conn: sqlite3.Connection, now: datetime) -> sqlite3.Row:
+    """Sitzungsregel (Pflichtenheft):
+
+    - Neue Sitzung beim Ziehen nach 30 Minuten ohne Ziehung,
+    - außer bei offener Karte (offered/started) -> Sitzung bleibt erhalten.
+    """
+    session = get_latest_session(conn)
+    if session is None:
+        return create_session(conn, now)
+    if has_open_run(conn, session["id"]):
+        return session
+    last_draw = parse_utc(session["last_draw_at"])
+    if now - last_draw < SESSION_IDLE:
+        return session
+    return create_session(conn, now)
+
+
+def touch_session(conn: sqlite3.Connection, session_id: str, now: datetime) -> None:
+    conn.execute(
+        "UPDATE sessions SET last_draw_at = ? WHERE id = ?",
+        (now.isoformat(timespec="seconds"), session_id),
+    )
+
+
+def record_first_start(conn: sqlite3.Connection, session_id: str, ordinal: int) -> None:
+    """Kartennummer des ersten Starts je Sitzung (Pilotquote)."""
+    conn.execute(
+        "UPDATE sessions SET first_start_ordinal = ? "
+        "WHERE id = ? AND first_start_ordinal IS NULL",
+        (ordinal, session_id),
+    )
+
+
+def session_stats(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        """
+        SELECT s.id, s.created_at, s.last_draw_at, s.first_start_ordinal,
+               (SELECT COUNT(*) FROM runs r WHERE r.session_id = s.id) AS draws
+        FROM sessions s
+        ORDER BY s.created_at DESC
+        LIMIT 50
+        """
+    ).fetchall()
+
+
+# ---------------------------------------------------------------------------
+# Runs (Karten)
+# ---------------------------------------------------------------------------
+
+def next_ordinal(conn: sqlite3.Connection, session_id: str) -> int:
+    row = conn.execute(
+        "SELECT COALESCE(MAX(ordinal), 0) + 1 AS n FROM runs WHERE session_id = ?",
+        (session_id,),
+    ).fetchone()
+    return int(row["n"])
+
+
+def create_run(
+    conn: sqlite3.Connection,
+    quest: sqlite3.Row,
+    session_id: str,
+    now: datetime,
+    status: str = "offered",
+    context: dict | None = None,
+) -> sqlite3.Row:
+    """Legt einen Run mit unveränderlichem Snapshot (und Kontext) an.
+
+    ``context`` hält die zum Ziehungzeitpunkt eingefrorenen Anzeigedaten
+    (Wetterzeile, Sonnenereignis, Hinweise) – ein Wetterwechsel späterer
+    Abrufe ändert eine bestehende Karte nie automatisch.
+    """
+    run_id = uuid.uuid4().hex
+    ordinal = next_ordinal(conn, session_id)
+    conn.execute(
+        """
+        INSERT INTO runs(id, quest_id, session_id, ordinal, snapshot, context, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            run_id,
+            quest["id"],
+            session_id,
+            ordinal,
+            json.dumps(quest_snapshot(quest), ensure_ascii=False),
+            json.dumps(context, ensure_ascii=False) if context is not None else None,
+            status,
+            now.isoformat(timespec="seconds"),
+        ),
+    )
+    touch_session(conn, session_id, now)
+    return get_run(conn, run_id)
+
+
+def get_run(conn: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+
+
+def get_open_run(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """Die aktuell offene Karte (offered oder started), falls vorhanden."""
+    return conn.execute(
+        "SELECT * FROM runs WHERE status IN ('offered', 'started') "
+        "ORDER BY created_at DESC LIMIT 1"
+    ).fetchone()
+
+
+def _transition(conn: sqlite3.Connection, run_id: str, from_status: str, to_status: str, now: datetime, extra: dict | None = None) -> bool:
+    """Zustandsprüfung über WHERE-Bedingung: Übergänge sind atomar."""
+    sets = ["status = ?", "ended_at = ?"]
+    values: list = [to_status, now.isoformat(timespec="seconds")]
+    if to_status == "started":
+        sets = ["status = ?", "started_at = ?"]
+        values = [to_status, now.isoformat(timespec="seconds")]
+    if extra:
+        for key, value in extra.items():
+            sets.append(f"{key} = ?")
+            values.append(value)
+    values.extend([run_id, from_status])
+    cur = conn.execute(
+        f"UPDATE runs SET {', '.join(sets)} WHERE id = ? AND status = ?", values
+    )
+    return cur.rowcount > 0
+
+
+def start_run(conn: sqlite3.Connection, run_id: str, now: datetime) -> bool:
+    return _transition(conn, run_id, "offered", "started", now)
+
+
+def done_run(conn: sqlite3.Connection, run_id: str, now: datetime, xp: int) -> bool:
+    return _transition(conn, run_id, "started", "done", now, extra={"xp": xp})
+
+
+def abort_run(conn: sqlite3.Connection, run_id: str, now: datetime) -> bool:
+    return _transition(conn, run_id, "started", "aborted", now)
+
+
+def skip_run(conn: sqlite3.Connection, run_id: str, now: datetime) -> bool:
+    return _transition(conn, run_id, "offered", "skipped", now)
+
+
+def hide_run(conn: sqlite3.Connection, run_id: str, now: datetime) -> bool:
+    return _transition(conn, run_id, "offered", "hidden", now)
+
+
+def decisions_latest(conn: sqlite3.Connection) -> dict[str, tuple[str, datetime]]:
+    """Letzte Entscheidung (done/skipped/aborted) je Quest als (status, Zeit UTC)."""
+    rows = conn.execute(
+        "SELECT quest_id, status, ended_at FROM runs "
+        "WHERE status IN ('done', 'skipped', 'aborted') AND ended_at IS NOT NULL"
+    ).fetchall()
+    latest: dict[str, tuple[str, datetime]] = {}
+    for row in rows:
+        key = row["quest_id"]
+        decided = parse_utc(row["ended_at"])
+        if key not in latest or decided > latest[key][1]:
+            latest[key] = (row["status"], decided)
+    return latest
+
+
+def history_runs(conn: sqlite3.Connection, limit: int = 200) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM runs WHERE status IN ('done', 'aborted') "
+        "ORDER BY COALESCE(ended_at, created_at) DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+
+
+def all_runs_summary(conn: sqlite3.Connection) -> dict:
+    """Zählungen für Fortschritts-/Verwaltungsansichten."""
+    rows = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM runs GROUP BY status"
+    ).fetchall()
+    return {row["status"]: row["n"] for row in rows}
+
+
+# ---------------------------------------------------------------------------
+# XP-Buchung (nur über gamification aufgerufen, hier die reine DB-Operation)
+# ---------------------------------------------------------------------------
+
+def book_xp(conn: sqlite3.Connection, run_id: str, xp: int, now: datetime) -> bool:
+    """Bucht XP mit run_id als Primärschlüssel; False, falls bereits gebucht."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO xp_ledger(run_id, xp, awarded_at) VALUES (?, ?, ?)",
+        (run_id, xp, now.isoformat(timespec="seconds")),
+    )
+    return cur.rowcount > 0
+
+
+def total_xp(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COALESCE(SUM(xp), 0) AS s FROM xp_ledger").fetchone()
+    return int(row["s"])
+
+
+def unlocked_achievements(conn: sqlite3.Connection) -> dict[str, str]:
+    rows = conn.execute("SELECT code, unlocked_at FROM achievements").fetchall()
+    return {row["code"]: row["unlocked_at"] for row in rows}
+
+
+def unlock_achievement(conn: sqlite3.Connection, code: str, run_id: str, now: datetime) -> bool:
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO achievements(code, run_id, unlocked_at) VALUES (?, ?, ?)",
+        (code, run_id, now.isoformat(timespec="seconds")),
+    )
+    return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# Einstellungen (Filter)
+# ---------------------------------------------------------------------------
+
+def get_settings(conn: sqlite3.Connection) -> dict:
+    rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    raw = {row["key"]: row["value"] for row in rows}
+
+    def optional_int(key: str) -> int | None:
+        value = raw.get(key, "")
+        return int(value) if value not in ("", None) else None
+
+    return {
+        "mode": raw.get("mode", "kurz"),
+        "max_minutes": optional_int("max_minutes"),
+        "budget": optional_int("budget"),
+        "ort": raw.get("ort", "egal"),
+    }
+
+
+def update_settings(conn: sqlite3.Connection, fields: dict) -> dict:
+    """Validiert und speichert Filteränderungen; leerer String := nicht gesetzt.
+
+    Erst vollständige Validierung, dann Schreiben – bei einem ungültigen Wert
+    wird nichts geschrieben (Alles-oder-nichts pro Anfrage).
+    """
+    allowed = {"mode", "max_minutes", "budget", "ort"}
+    normalized: dict[str, str] = {}
+    for key, value in fields.items():
+        if key not in allowed:
+            raise ValueError(f"Unbekannte Einstellung: {key}")
+        if key == "mode":
+            if value not in VALID_MODES:
+                raise ValueError("Ungültiger Zeit-Modus.")
+            normalized[key] = value
+        elif key == "ort":
+            if value not in VALID_ORTS:
+                raise ValueError("Ungültiger Ort.")
+            normalized[key] = value
+        elif key in ("max_minutes", "budget"):
+            if value in ("", None):
+                normalized[key] = ""
+            else:
+                number = int(value)
+                upper = 720 if key == "max_minutes" else 999
+                if not (0 <= number <= upper):
+                    raise ValueError(f"Ungültiger Wert für {key} (0–{upper}).")
+                normalized[key] = str(number)
+
+    with conn:
+        for key, value in normalized.items():
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
+    return get_settings(conn)
+
+
+def reset_mode_time(conn: sqlite3.Connection) -> None:
+    """Nach Abschluss/Abbruch: Modus und Zeit zurücksetzen (Pflichtenheft L7)."""
+    conn.execute(
+        "UPDATE settings SET value = 'kurz' WHERE key = 'mode'"
+    )
+    conn.execute(
+        "UPDATE settings SET value = '' WHERE key = 'max_minutes'"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Idempotenz: verarbeitete Aktions-IDs
+# ---------------------------------------------------------------------------
+
+def get_action(conn: sqlite3.Connection, action_id: str) -> dict | None:
+    row = conn.execute(
+        "SELECT response FROM processed_actions WHERE action_id = ?", (action_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    return json.loads(row["response"])
+
+
+def store_action(conn: sqlite3.Connection, action_id: str, route: str, response: dict, now: datetime) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO processed_actions(action_id, route, created_at, response) "
+        "VALUES (?, ?, ?, ?)",
+        (action_id, route, now.isoformat(timespec="seconds"), json.dumps(response, ensure_ascii=False)),
+    )
+    # Altbestand aufräumen (einfaches, begrenztes Wachstum).
+    cutoff = (now - timedelta(days=7)).isoformat(timespec="seconds")
+    conn.execute("DELETE FROM processed_actions WHERE created_at < ?", (cutoff,))
+
+
+# ---------------------------------------------------------------------------
+# Import-Vorschauen
+# ---------------------------------------------------------------------------
+
+def store_preview(conn: sqlite3.Connection, token: str, file_hash: str, catalog_version: int, payload: dict) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO import_previews(token, file_hash, catalog_version, payload, created_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (token, file_hash, catalog_version, json.dumps(payload, ensure_ascii=False), utc_now_iso()),
+    )
+
+
+def get_preview(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM import_previews WHERE token = ?", (token,)).fetchone()
+
+
+def delete_preview(conn: sqlite3.Connection, token: str) -> None:
+    conn.execute("DELETE FROM import_previews WHERE token = ?", (token,))
+
+
+# ---------------------------------------------------------------------------
+# Wetter-Cache (pro Referenzort, atomarer Ersatz)
+# ---------------------------------------------------------------------------
+
+def get_weather_cache(conn: sqlite3.Connection, location_key: str) -> tuple[dict, datetime] | None:
+    row = conn.execute(
+        "SELECT payload, fetched_at FROM weather_cache WHERE location_key = ?",
+        (location_key,),
+    ).fetchone()
+    if row is None:
+        return None
+    return json.loads(row["payload"]), parse_utc(row["fetched_at"])
+
+
+def replace_weather_cache(conn: sqlite3.Connection, location_key: str, payload: dict, fetched_at: datetime) -> None:
+    """Atomarer Ersatz des letzten gültigen Stands (eine Transaktion)."""
+    with conn:
+        conn.execute(
+            "INSERT INTO weather_cache(location_key, payload, fetched_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(location_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
+            (location_key, json.dumps(payload, ensure_ascii=False), fetched_at.isoformat(timespec="seconds")),
+        )

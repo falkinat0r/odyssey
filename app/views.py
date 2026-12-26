@@ -1,0 +1,754 @@
+"""Views (Darstellungsschicht): Routen, CSRF, Idempotenz und State-Rendering.
+
+Alle POST-Endpunkte tragen:
+- ein CSRF-Token (Header ``X-CSRF-Token`` oder Formularfeld),
+- eine eindeutige ``action_id`` (Wiederverwendung bei Retries -> Idempotenz),
+- eine Zustandsprüfung (Statusübergänge atomar über SQL-Bedingungen).
+
+Antworten: Für Fetch-Aufrufe JSON (State), für Formulare (No-JS-Fallback)
+Redirect auf die Startseite – der Serverstand ist immer maßgeblich.
+"""
+from __future__ import annotations
+
+import json
+import random
+import secrets
+import sqlite3
+import uuid
+from datetime import datetime
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from . import csvio, db as dbmod, engine, gamification, store, weather
+from .config import Config
+from .timeutil import fmt_datetime_local, utc_now
+
+bp = Blueprint("odyssey", __name__)
+
+_MODE_LABELS = {
+    "kurz": "Kurz (bis 2 h)",
+    "abenteuer": "Abenteuer (bis 4 h)",
+    "tagesausflug": "Tagesausflug (bis 12 h)",
+}
+
+
+# ---------------------------------------------------------------------------
+# Infrastruktur-Helfer
+# ---------------------------------------------------------------------------
+
+def get_db() -> sqlite3.Connection:
+    if "db" not in g:
+        cfg: Config = current_app.config["ODYSSEY_CONFIG"]
+        g.db = dbmod.connect(cfg.db_path)
+    return g.db
+
+
+def get_config() -> Config:
+    return current_app.config["ODYSSEY_CONFIG"]
+
+
+def csrf_token() -> str:
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(16)
+    return session["csrf_token"]
+
+
+def filters_label(filters: dict) -> str:
+    parts = [_MODE_LABELS.get(filters.get("mode", "kurz"), "Kurz")]
+    if filters.get("max_minutes"):
+        parts.append(f"max. {filters['max_minutes']} Min")
+    if filters.get("budget") is not None:
+        parts.append(f"bis {filters['budget']} €")
+    if filters.get("ort") == "drinnen":
+        parts.append("drinnen")
+    elif filters.get("ort") == "draussen":
+        parts.append("draußen")
+    return ", ".join(parts)
+
+
+def _request_payload() -> dict:
+    """JSON-Body oder Formulardaten als Dict (für POST-Handler)."""
+    if request.is_json:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            abort(400, description="Ungültiger JSON-Body.")
+        return data
+    return request.form.to_dict()
+
+
+def _require_csrf() -> None:
+    token = request.headers.get("X-CSRF-Token")
+    if not token:
+        payload = _request_payload() if (request.form or request.is_json) else {}
+        token = payload.get("csrf_token")
+    if not token or token != session.get("csrf_token"):
+        abort(403, description="CSRF-Token fehlt oder ist ungültig.")
+
+
+def _require_action_id() -> str:
+    payload = _request_payload()
+    action_id = str(payload.get("action_id") or "").strip()
+    if not action_id or len(action_id) > 128 or not all(c.isalnum() or c in "-_" for c in action_id):
+        abort(400, description="action_id fehlt oder ist ungültig.")
+    return action_id
+
+
+def _wants_json() -> bool:
+    return (
+        request.headers.get("X-Requested-With") == "fetch"
+        or request.is_json
+        or "application/json" in request.accept_mimetypes
+    )
+
+
+def _respond(payload: dict, status: int = 200):
+    """JSON für Fetch, Redirect für Formulare (No-JS-Pfad)."""
+    if _wants_json():
+        return jsonify(payload), status
+    flash_key = None
+    if payload.get("confirmation"):
+        flash_key = "flash_confirmation"
+    elif payload.get("message") or payload.get("empty_pool") or payload.get("undo_hide"):
+        flash_key = "flash_message"
+    if flash_key:
+        session[flash_key] = {
+            "confirmation": payload.get("confirmation"),
+            "message": payload.get("message"),
+            "empty_pool": payload.get("empty_pool"),
+            "undo_hide": payload.get("undo_hide"),
+        }
+    return redirect(url_for("odyssey.index"))
+
+
+class _Conflict(Exception):
+    """Interner Signalisierungsfehler für abgelaufene Zustandsübergänge."""
+
+
+# ---------------------------------------------------------------------------
+# State-Aufbau (eine Wahrheit für SSR, /state und POST-Antworten)
+# ---------------------------------------------------------------------------
+
+def _run_view(run: sqlite3.Row) -> dict:
+    snapshot = json.loads(run["snapshot"])
+    context = json.loads(run["context"]) if run["context"] else {}
+    quest = dict(snapshot)
+    quest["ort_label"] = "Draußen" if snapshot["ort"] == "draussen" else "Drinnen"
+    quest["euro_label"] = "kostenlos" if int(snapshot["euro"]) == 0 else f"ca. {snapshot['euro']} €"
+    return {
+        "id": run["id"],
+        "status": run["status"],
+        "ordinal": run["ordinal"],
+        "quest": quest,
+        "weather_line": context.get("weather_line"),
+        "sun_event_label": context.get("sun_event_label"),
+        "daylight_note": bool(context.get("daylight_note")),
+        "created_at": run["created_at"],
+    }
+
+
+def _build_empty_pool(result: engine.EngineResult) -> dict:
+    blocked = set(result.blocked_by)
+    parts: list[str] = []
+    if "cooldown" in blocked:
+        parts.append("Mindestens eine passende Quest ist noch gesperrt.")
+    if "filter" in blocked:
+        parts.append("Keine Quest passt zu Zeit-Modus, Zeit, Budget oder Ort.")
+    if "sun" in blocked:
+        parts.append("Sonnenaufgangs- und Sonnenuntergangs-Karten gibt es nur kurz vor ihrem Ereignis – gerade passt keins.")
+    if "daylight" in blocked:
+        parts.append("Aktuell keine Outdoor-Tageskarte im Tageslicht.")
+    if "zeit" in blocked:
+        parts.append("Für die aktuelle Tageszeit passt keine Quest ins Angebot.")
+    if not parts:
+        parts.append("Keine passende Quest gefunden.")
+    return {
+        "message": " ".join(parts),
+        "next_free": fmt_datetime_local(result.next_free.isoformat()) if result.next_free else None,
+        "ignore_allowed": "cooldown" in blocked,
+        "special_excluded": result.special_excluded,
+    }
+
+
+def build_state(conn: sqlite3.Connection, consume_flash: bool = False) -> dict:
+    open_run = store.get_open_run(conn)
+    filters = store.get_settings(conn)
+    progress = gamification.level_info(store.total_xp(conn))
+    state: dict = {
+        "view": "idle",
+        "run": None,
+        "filters": filters,
+        "progress": progress,
+        "empty_pool": None,
+        "confirmation": None,
+        "message": None,
+        "undo_hide": None,
+    }
+    if open_run is not None:
+        state["view"] = "started" if open_run["status"] == "started" else "offered"
+        state["run"] = _run_view(open_run)
+    if consume_flash:
+        flash = session.pop("flash_message", None)
+        if flash:
+            if flash.get("confirmation"):
+                state["confirmation"] = flash["confirmation"]
+                state["view"] = "confirmed"
+            else:
+                if flash.get("message"):
+                    state["message"] = flash["message"]
+                if flash.get("empty_pool") and open_run is None:
+                    state["view"] = "empty"
+                    state["empty_pool"] = flash["empty_pool"]
+                elif flash.get("empty_pool"):
+                    state["empty_pool"] = flash["empty_pool"]
+                if flash.get("undo_hide"):
+                    state["undo_hide"] = flash["undo_hide"]
+    return state
+
+
+def _active_quests(conn: sqlite3.Connection) -> list[engine.QuestRow]:
+    return [engine.QuestRow.from_db_row(row) for row in store.fetch_quests(conn, only_active=True)]
+
+
+def _decisions(conn: sqlite3.Connection) -> dict[str, engine.Decision]:
+    return {
+        quest_id: engine.Decision(status=status, decided_at=at)
+        for quest_id, (status, at) in store.decisions_latest(conn).items()
+    }
+
+
+def _build_context(result: engine.EngineResult, cfg: Config, quest: engine.QuestRow) -> dict:
+    """Friert die Anzeigedaten der Karte zum Ziehungszeitpunkt ein."""
+    context: dict = {"daylight_note": result.daylight_note, "weight": result.weight}
+    if quest.ort == "draussen":
+        if result.weather_note:
+            line = "Wetter nicht verfügbar"
+            if result.daylight_note:
+                line += " · Tageslicht selbst prüfen"
+        else:
+            parts: list[str] = []
+            if result.start_temp is not None:
+                parts.append(f"{result.start_temp:.0f} °C")
+            if result.max_precip is not None:
+                parts.append(f"Regenrisiko {result.max_precip} %")
+            line = f"{cfg.weather_location_name}: " + (" · ".join(parts) if parts else "keine Angabe")
+        context["weather_line"] = line
+    if result.sun_event is not None:
+        kind = "Sonnenaufgang" if quest.zeit == "sunrise" else "Sonnenuntergang"
+        context["sun_event_label"] = f"{kind} {result.sun_event.strftime('%H:%M')} Uhr"
+    return context
+
+
+# ---------------------------------------------------------------------------
+# Startseite und State
+# ---------------------------------------------------------------------------
+
+@bp.get("/")
+def index():
+    conn = get_db()
+    state = build_state(conn, consume_flash=True)
+    return render_template(
+        "index.html",
+        state=state,
+        action_id=uuid.uuid4().hex,
+        settings_action_id=uuid.uuid4().hex,
+    )
+
+
+@bp.get("/state")
+def state_route():
+    conn = get_db()
+    return jsonify(build_state(conn, consume_flash=False))
+
+
+# ---------------------------------------------------------------------------
+# Ziehen / Karten-Aktionen
+# ---------------------------------------------------------------------------
+
+@bp.post("/draw")
+def draw():
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return jsonify(replay)
+
+    now = utc_now()
+    open_run = store.get_open_run(conn)
+    if open_run is not None and open_run["status"] == "started":
+        payload = {
+            "error": {
+                "code": "run_started",
+                "message": "Die laufende Quest muss erst abgeschlossen oder abgebrochen werden.",
+            }
+        }
+        return jsonify(payload), 409
+
+    payload_in = _request_payload()
+    ignore_cooldowns = bool(payload_in.get("ignore_cooldowns"))
+
+    if open_run is not None:
+        session_row = conn.execute(
+            "SELECT * FROM sessions WHERE id = ?", (open_run["session_id"],)
+        ).fetchone()
+    else:
+        session_row = store.get_or_create_session(conn, now)
+
+    exclude_ids = {open_run["quest_id"]} if open_run is not None else frozenset()
+    result = engine.select_quest(
+        _active_quests(conn),
+        now=now,
+        rng=random.Random(),
+        filters=engine.Filters(**store.get_settings(conn)),
+        decisions=_decisions(conn),
+        weather=weather.build_weather_data(conn, get_config()),
+        exclude_ids=exclude_ids,
+        ignore_cooldowns=ignore_cooldowns,
+    )
+
+    if result.quest is None:
+        empty_pool = _build_empty_pool(result)
+        state = build_state(conn)
+        if open_run is not None:
+            # „Erfolgloses Neuziehen lässt sie bestehen."
+            state["message"] = "Keine passende neue Quest gefunden – die aktuelle bleibt bestehen."
+            state["empty_pool"] = empty_pool
+        else:
+            state["view"] = "empty"
+            state["empty_pool"] = empty_pool
+        with conn:
+            store.store_action(conn, action_id, "/draw", state, now)
+        return _respond(state)
+
+    context = _build_context(result, get_config(), result.quest)
+    try:
+        with conn:  # atomar: altes Angebot ersetzen + neues anbieten
+            if open_run is not None:
+                store.skip_run(conn, open_run["id"], now)
+            store.create_run(conn, result.quest, session_row["id"], now, context=context)
+            state = build_state(conn)
+            store.store_action(conn, action_id, "/draw", state, now)
+    except sqlite3.IntegrityError:
+        # Paralleler Request hat bereits eine Karte gezogen – Serverstand liefern.
+        payload = build_state(conn)
+        payload["message"] = "Es wurde bereits eine Quest gezogen."
+        return jsonify(payload), 409
+    return _respond(state)
+
+
+def _run_action(run_id: str, action: str):
+    """Gemeinsamer Kern für start/done/abort/hide inkl. Idempotenz.
+
+    Jeder Pfad läuft in EINE Transaction (Zustandswechsel + bei done die
+    XP-Buchung und Erfolge + Aktions-Speicherung) – damit Commit und
+    Buchung atomar sind und Retries nichts doppelt auslösen.
+    """
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return jsonify(replay)
+
+    run = store.get_run(conn, run_id)
+    if run is None:
+        abort(404, description="Quest nicht gefunden.")
+    now = utc_now()
+
+    try:
+        with conn:
+            if action == "start":
+                if run["status"] != "offered":
+                    raise _Conflict("Diese Quest kann nur im Angebot-Zustand gestartet werden.")
+                if not store.start_run(conn, run_id, now):
+                    raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
+                store.record_first_start(conn, run["session_id"], run["ordinal"])
+                state = build_state(conn)
+                store.store_action(conn, action_id, f"/runs/{run_id}/start", state, now)
+                return _respond(state)
+
+            if action == "done":
+                if run["status"] != "started":
+                    raise _Conflict("Nur eine gestartete Quest kann abgeschlossen werden.")
+                snapshot = json.loads(run["snapshot"])
+                xp = gamification.xp_for_minutes(int(snapshot["minuten"]))
+                if not store.done_run(conn, run_id, now, xp):
+                    raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
+                if not store.book_xp(conn, run_id, xp, now):
+                    current_app.logger.warning("XP für Run %s war bereits gebucht.", run_id)
+                newly = gamification.check_achievements(conn, run_id, now)
+                store.reset_mode_time(conn)
+                state = build_state(conn)
+                state["view"] = "confirmed"
+                state["confirmation"] = {
+                    "xp": xp,
+                    "achievements": [
+                        {"code": code, "name": gamification.achievement_details(code)["name"]}
+                        for code in newly
+                    ],
+                }
+                store.store_action(conn, action_id, f"/runs/{run_id}/done", state, now)
+                return _respond(state)
+
+            if action == "abort":
+                if run["status"] != "started":
+                    raise _Conflict("Nur eine gestartete Quest kann abgebrochen werden.")
+                if not store.abort_run(conn, run_id, now):
+                    raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
+                store.reset_mode_time(conn)
+                state = build_state(conn)
+                state["message"] = "Quest abgebrochen – keine XP."
+                store.store_action(conn, action_id, f"/runs/{run_id}/abort", state, now)
+                return _respond(state)
+
+            if action == "hide":
+                if run["status"] != "offered":
+                    raise _Conflict("Nur ein Angebot kann ausgeblenden werden.")
+                if not store.hide_run(conn, run_id, now):
+                    raise _Conflict("Der Zustandswechsel ist nicht mehr möglich.")
+                store.set_quest_hidden(conn, run["quest_id"], True)
+                state = build_state(conn)
+                quest = store.get_quest(conn, run["quest_id"])
+                state["message"] = "Quest dauerhaft ausgeblendet."
+                state["undo_hide"] = {
+                    "quest_id": run["quest_id"],
+                    "titel": quest["titel"] if quest else run["quest_id"],
+                    "action_id": uuid.uuid4().hex,
+                }
+                store.store_action(conn, action_id, f"/runs/{run_id}/hide", state, now)
+                return _respond(state)
+
+            abort(404, description="Unbekannte Aktion.")
+    except _Conflict as exc:
+        return jsonify({"error": {"code": "conflict", "message": str(exc)}}), 409
+
+
+@bp.post("/runs/<run_id>/start")
+def start_run(run_id: str):
+    return _run_action(run_id, "start")
+
+
+@bp.post("/runs/<run_id>/done")
+def done_run(run_id: str):
+    return _run_action(run_id, "done")
+
+
+@bp.post("/runs/<run_id>/abort")
+def abort_run(run_id: str):
+    return _run_action(run_id, "abort")
+
+
+@bp.post("/runs/<run_id>/hide")
+def hide_run(run_id: str):
+    return _run_action(run_id, "hide")
+
+
+@bp.post("/unhide/<quest_id>")
+def unhide(quest_id: str):
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return jsonify(replay)
+
+    quest = store.get_quest(conn, quest_id)
+    if quest is None:
+        abort(404, description="Quest nicht gefunden.")
+    now = utc_now()
+    with conn:
+        store.set_quest_hidden(conn, quest_id, False)
+        state = build_state(conn)
+        state["message"] = f"„{quest['titel']}“ wieder eingeblendet."
+        store.store_action(conn, action_id, f"/unhide/{quest_id}", state, now)
+    return _respond(state)
+
+
+# ---------------------------------------------------------------------------
+# Einstellungen (Filter)
+# ---------------------------------------------------------------------------
+
+@bp.post("/settings")
+def update_settings():
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return jsonify(replay)
+
+    payload_in = _request_payload()
+    fields = {key: payload_in[key] for key in ("mode", "max_minutes", "budget", "ort") if key in payload_in}
+    if not fields:
+        abort(400, description="Keine Filteränderung übergeben.")
+    try:
+        now = utc_now()
+        with conn:
+            settings = store.update_settings(conn, fields)
+            payload = {"settings": settings, "saved": True}
+            store.store_action(conn, action_id, "/settings", payload, now)
+    except ValueError as exc:
+        return jsonify({"error": {"code": "invalid_settings", "message": str(exc)}}), 400
+    return _respond(payload)
+
+
+# ---------------------------------------------------------------------------
+# Verlauf, Fortschritt, Verwaltung, Export
+# ---------------------------------------------------------------------------
+
+@bp.get("/history")
+def history():
+    conn = get_db()
+    items = []
+    for run in store.history_runs(conn):
+        snapshot = json.loads(run["snapshot"])
+        items.append(
+            {
+                "titel": snapshot["titel"],
+                "thema": snapshot["thema"],
+                "minuten": snapshot["minuten"],
+                "status": run["status"],
+                "xp": run["xp"],
+                "date_label": fmt_datetime_local(run["ended_at"] or run["created_at"]),
+            }
+        )
+    progress = gamification.level_info(store.total_xp(conn))
+    return render_template("history.html", items=items, progress=progress)
+
+
+@bp.get("/progress")
+def progress():
+    conn = get_db()
+    info = gamification.level_info(store.total_xp(conn))
+    unlocked = store.unlocked_achievements(conn)
+    achievements = []
+    for achievement in gamification.ACHIEVEMENTS:
+        unlocked_at = unlocked.get(achievement["code"])
+        achievements.append(
+            {
+                **achievement,
+                "unlocked": unlocked_at is not None,
+                "date": fmt_datetime_local(unlocked_at) if unlocked_at else None,
+            }
+        )
+    counts = store.all_runs_summary(conn)
+    return render_template(
+        "progress.html",
+        info=info,
+        achievements=achievements,
+        counts={
+            "done": counts.get("done", 0),
+            "aborted": counts.get("aborted", 0),
+        },
+    )
+
+
+@bp.get("/manage")
+def manage():
+    conn = get_db()
+    quests = store.fetch_quests(conn)
+    items = [
+        {
+            "id": quest["id"],
+            "titel": quest["titel"],
+            "thema": quest["thema"],
+            "minuten": quest["minuten"],
+            "euro": quest["euro"],
+            "ort": quest["ort"],
+            "zeit": quest["zeit"],
+            "aktiv": bool(quest["aktiv"]),
+            "hidden": bool(quest["hidden"]),
+            "outside_offer": quest["minuten"] > csvio.OFFER_MAX_MINUTES,
+            "action_id": uuid.uuid4().hex,
+        }
+        for quest in quests
+    ]
+    sessions = store.session_stats(conn)
+    session_items = [
+        {
+            "id": row["id"][:8],
+            "created": fmt_datetime_local(row["created_at"]),
+            "draws": row["draws"],
+            "first_start_ordinal": row["first_start_ordinal"],
+        }
+        for row in sessions
+    ]
+    return render_template(
+        "manage.html",
+        quests=items,
+        sessions=session_items,
+        catalog_version=dbmod.catalog_version(conn),
+        preview=None,
+        import_result=None,
+        import_error=None,
+        action_id=uuid.uuid4().hex,
+    )
+
+
+@bp.post("/manage/quest/<quest_id>/hidden")
+def toggle_quest_hidden(quest_id: str):
+    return _manage_toggle(quest_id, "hidden")
+
+
+@bp.post("/manage/quest/<quest_id>/aktiv")
+def toggle_quest_aktiv(quest_id: str):
+    return _manage_toggle(quest_id, "aktiv")
+
+
+def _manage_toggle(quest_id: str, field: str):
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+    replay = store.get_action(conn, action_id)
+    if replay is not None:
+        return jsonify(replay)
+    quest = store.get_quest(conn, quest_id)
+    if quest is None:
+        abort(404, description="Quest nicht gefunden.")
+    now = utc_now()
+    with conn:
+        if field == "hidden":
+            store.set_quest_hidden(conn, quest_id, not bool(quest["hidden"]))
+        else:
+            store.set_quest_aktiv(conn, quest_id, not bool(quest["aktiv"]))
+        state = build_state(conn)
+        store.store_action(conn, action_id, f"/manage/quest/{quest_id}/{field}", {"toggled": field}, now)
+    if _wants_json():
+        return jsonify({"toggled": field})
+    return redirect(url_for("odyssey.manage"))
+
+
+# ---------------------------------------------------------------------------
+# CSV-Import/Export
+# ---------------------------------------------------------------------------
+
+@bp.get("/export.csv")
+def export_csv():
+    conn = get_db()
+    data = csvio.export_csv(conn)
+    response = current_app.response_class(data, mimetype="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = "attachment; filename=odyssey-katalog.csv"
+    return response
+
+
+@bp.post("/import/preview")
+def import_preview():
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return render_template(
+            "manage.html",
+            **_manage_context(conn),
+            preview=None,
+            import_error="Keine Datei ausgewählt.",
+            action_id=uuid.uuid4().hex,
+        )
+    raw = upload.read(csvio.MAX_FILE_BYTES + 1)
+    result = csvio.prepare_import(conn, raw)
+    conn.commit()
+    store.store_action(
+        conn, action_id, "/import/preview", {"token": result["token"]}, utc_now()
+    )
+    conn.commit()
+    return render_template(
+        "manage.html",
+        **_manage_context(conn),
+        preview=result,
+        import_error=None,
+        action_id=uuid.uuid4().hex,
+    )
+
+
+@bp.post("/import/confirm")
+def import_confirm():
+    _require_csrf()
+    action_id = _require_action_id()
+    conn = get_db()
+    payload_in = _request_payload()
+    token = str(payload_in.get("token") or "")
+    if not token:
+        abort(400, description="Vorschau-Token fehlt.")
+    try:
+        now = utc_now()
+        with conn:
+            summary = csvio.confirm_import(conn, token, now)
+            store.store_action(conn, action_id, "/import/confirm", {"summary": summary}, now)
+    except csvio.ImportError_ as exc:
+        return render_template(
+            "manage.html",
+            **_manage_context(conn),
+            preview=None,
+            import_error=str(exc),
+            action_id=uuid.uuid4().hex,
+        )
+    return render_template(
+        "manage.html",
+        **_manage_context(conn),
+        preview=None,
+        import_result=summary,
+        import_error=None,
+        action_id=uuid.uuid4().hex,
+    )
+
+
+def _manage_context(conn: sqlite3.Connection) -> dict:
+    quests = store.fetch_quests(conn)
+    items = [
+        {
+            "id": quest["id"],
+            "titel": quest["titel"],
+            "thema": quest["thema"],
+            "minuten": quest["minuten"],
+            "euro": quest["euro"],
+            "ort": quest["ort"],
+            "zeit": quest["zeit"],
+            "aktiv": bool(quest["aktiv"]),
+            "hidden": bool(quest["hidden"]),
+            "outside_offer": quest["minuten"] > csvio.OFFER_MAX_MINUTES,
+            "action_id": uuid.uuid4().hex,
+        }
+        for quest in quests
+    ]
+    sessions = store.session_stats(conn)
+    session_items = [
+        {
+            "id": row["id"][:8],
+            "created": fmt_datetime_local(row["created_at"]),
+            "draws": row["draws"],
+            "first_start_ordinal": row["first_start_ordinal"],
+        }
+        for row in sessions
+    ]
+    return {
+        "quests": items,
+        "sessions": session_items,
+        "catalog_version": dbmod.catalog_version(conn),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Healthcheck
+# ---------------------------------------------------------------------------
+
+@bp.get("/healthz")
+def healthz():
+    conn = get_db()
+    quests = dbmod.quest_count(conn)
+    return jsonify({"status": "ok", "quests": quests})
