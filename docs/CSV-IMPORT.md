@@ -87,6 +87,6 @@ ergibt „36 unverändert" (Round-Trip-Stabilität, getestet).
 
 ## Seed
 
-Beim allerersten Start wird `quests.csv` (36 Zeilen) eingespiert
+Beim allerersten Start wird `quests.csv` (123 Zeilen, v0.2) eingespiert
 (`seeded`-Meta-Flag). Ist die Seed-Datei ungültig, bricht die App **laut**
 ab (kein teilhafter Seed, keine Platzhalter).

@@ -3,17 +3,20 @@ from __future__ import annotations
 
 from app import db as dbmod
 
+from conftest import seed_quest_rows
+
 
 def test_healthz_ok(client):
     response = client.get("/healthz")
     assert response.status_code == 200
     data = response.get_json()
     assert data["status"] == "ok"
-    assert data["quests"] == 36
+    assert data["quests"] == len(seed_quest_rows())
 
 
-def test_seed_36_quests(db_conn):
-    assert dbmod.quest_count(db_conn) == 36
+def test_seed_entspricht_csv_katalog(db_conn):
+    """Abnahmeptest 10 (Seed): Die DB enthält exakt die Zeilen aus quests.csv."""
+    assert dbmod.quest_count(db_conn) == len(seed_quest_rows())
     assert dbmod.is_seeded(db_conn)
 
 
@@ -27,13 +30,24 @@ def test_index_startseite(client):
     assert "0/100 XP" in html
 
 
-def test_seed_verteilt_30_3_3(db_conn):
-    """Abnahmeptest 10: 30 kurz, 3 Abenteuer, 3 Tagesausflüge."""
+def test_seed_verteilt_wie_csv(db_conn):
+    """Abnahmeptest 10 (Seed-Verteilung): Die DB-Verteilung entspricht exakt
+    der quests.csv (seit v0.2: 123 Quests, 85/24/14 kurz/Abenteuer/
+    Tagesausflug). Der Maßstab kommt aus der Katalogdatei – die Invariante
+    ist „DB-Seed == CSV", nicht eine festgeschriebene Zahl."""
+
+    def verteilung(minuten_werte):
+        mins = [int(m) for m in minuten_werte]
+        return (
+            sum(1 for m in mins if 1 <= m <= 120),
+            sum(1 for m in mins if 121 <= m <= 240),
+            sum(1 for m in mins if 241 <= m <= 720),
+        )
+
     rows = db_conn.execute("SELECT minuten FROM quests").fetchall()
-    kurz = sum(1 for r in rows if 1 <= r["minuten"] <= 120)
-    abenteuer = sum(1 for r in rows if 121 <= r["minuten"] <= 240)
-    tagesausflug = sum(1 for r in rows if 241 <= r["minuten"] <= 720)
-    assert (kurz, abenteuer, tagesausflug) == (30, 3, 3)
+    assert verteilung(r["minuten"] for r in rows) == verteilung(
+        r["minuten"] for r in seed_quest_rows()
+    )
 
 
 def test_jeder_host_header_wird_akzeptiert(app):

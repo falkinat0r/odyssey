@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen dieses Projekts. Format orientiert sich an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/); Versionsschema:
 bis V0.1abnahme `V0.x`, danach semantisch.
 
+## [Unveröffentlicht] – v0.2 (Katalog-Erweiterung durch Betreiber)
+
+### Geändert
+
+- **`quests.csv` erweitert: 36 → 123 Quests.** Die ursprünglichen 36
+  (`sq001`–`sq036`) bleiben vollständig enthalten; neu sind 87
+  `ody27_*`-Zeilen. Verteilung: 85 kurz / 24 Abenteuer / 14
+  Tagesausflüge; neue Themen u. a. Natur, Roadtrip, Auszeit, Legendary.
+  Die Datei besteht die CSV-Vertrags-Validierung (`fatal is None`,
+  keine Fehler) und den Export-Round-Trip.
+- **Tests katalog-agnostisch gemacht:** Seed-/Export-/Verteilungs-
+  Assertions leiten die Expected-Zahlen aus `quests.csv` ab
+  (`conftest.seed_quest_rows()`) statt 36/37 hart zu kodieren –
+  Invariante bleibt „DB-Seed == CSV". Umbenannt:
+  `test_seed_36_quests` → `test_seed_entspricht_csv_katalog`,
+  `test_seed_verteilt_30_3_3` → `test_seed_verteilt_wie_csv`,
+  `test_erste_karte_aus_36_seed_karten` → `test_erste_karte_aus_seed_katalog`.
+- **Betriebs-Hinweis:** Bestandsinstallationen werden **nicht** automatisch
+  neu geseeet (das `seeded`-Flag verhindert das). Den 123-Quest-Katalog
+  einspielen über CSV-Import (`/settings` → Katalog) oder frische
+  Installation.
+
 ## [0.1.1] – 2026-12-26
 
 UI/UX-Verfeinerung auf Basis eines Browser-QA-Durchlaufs (Playwright,

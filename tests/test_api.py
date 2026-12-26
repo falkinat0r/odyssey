@@ -1,8 +1,8 @@
 """API- und Zustandsmaschinen-Tests.
 
-Abdeckung: Abnahmeptest 1 (erste Karte aus 36), 3 (Neuziehen mit einer Karte,
-Fristen aus der DB-Sicht, Hidden + Override), 4 (Doppeltipp, parallele
-Requests, Neustart-Persistenz) sowie CSRF-, Idempotenz- und
+Abdeckung: Abnahmeptest 1 (erste Karte aus dem Seed-Katalog), 3 (Neuziehen
+mit einer Karte, Fristen aus der DB-Sicht, Hidden + Override), 4 (Doppeltipp,
+parallele Requests, Neustart-Persistenz) sowie CSRF-, Idempotenz- und
 Sitzungsregeln (ordinal, 30-Minuten-Regel, erster Start je Sitzung).
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from app import db as dbmod
 from app import store, weather
 from app.timeutil import BERLIN, UTC, utc_now
 
-from conftest import csrf_from_page, insert_quest, post_json
+from conftest import csrf_from_page, insert_quest, post_json, seed_quest_rows
 from test_weather import cfg_weather, make_payload
 
 
@@ -29,10 +29,10 @@ def _open_run(conn):
 
 
 # ---------------------------------------------------------------------------
-# Abnahmeptest 1: Leere Installation → nach einem Tipp eine der 36 Karten
+# Abnahmeptest 1: Leere Installation → nach einem Tipp eine der Katalog-Karten
 # ---------------------------------------------------------------------------
 
-def test_erste_karte_aus_36_seed_karten(client, db_conn):
+def test_erste_karte_aus_seed_katalog(client, db_conn):
     token = csrf_from_page(client)
     response = post_json(client, "/draw", token)
     assert response.status_code == 200
@@ -42,7 +42,7 @@ def test_erste_karte_aus_36_seed_karten(client, db_conn):
     assert data["run"]["ordinal"] == 1
     quest_ids = {row["id"] for row in db_conn.execute("SELECT id FROM quests")}
     assert data["run"]["quest"]["id"] in quest_ids
-    assert len(quest_ids) == 36
+    assert len(quest_ids) == len(seed_quest_rows())
 
 
 def test_startseite_ohne_karte_nach_draw_state(client):

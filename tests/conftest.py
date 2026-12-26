@@ -1,10 +1,13 @@
 """Gemeinsame pytest-Fixtures: App mit temporärer DB, Client, Katalog-Helfer.
 
-Die App-Factory seedit die mitgelieferten 36 Quests – Tests, die einen
-leeren/kleinen Katalog brauchen, nutzen `empty_catalog` + `insert_quest`.
+Die App-Factory seedit den in `quests.csv` mitgelieferten Katalog – Tests,
+die einen leeren/kleinen Katalog brauchen, nutzen `empty_catalog` +
+`insert_quest`. Erwartbare Seed-Zahlen leiten Tests über `seed_quest_rows()`
+aus der Datei ab (katalog-agnostisch, seit v0.2: 123 Quests).
 """
 from __future__ import annotations
 
+import csv
 import re
 import uuid
 from pathlib import Path
@@ -14,6 +17,18 @@ import pytest
 from app import db as dbmod
 from app import store
 from app.config import Config
+
+SEED_CSV = Path(__file__).resolve().parent.parent / "quests.csv"
+
+
+def seed_quest_rows() -> list[dict]:
+    """Zeilen der mitgelieferten `quests.csv` – Maßstab für Seed-Assertions.
+
+    Invariante: DB-Seed == CSV-Datei. Harte Zahlen im Test würden jede
+    Katalogerweiterung (z. B. v0.2: 36 → 123) fälschlich rot melden.
+    """
+    with SEED_CSV.open(encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh, delimiter=";"))
 
 
 def make_config(tmp_path: Path, **overrides) -> Config:

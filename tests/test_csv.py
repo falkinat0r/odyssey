@@ -12,6 +12,8 @@ import pytest
 from app import csvio, db as dbmod, store
 from app.timeutil import UTC
 
+from conftest import seed_quest_rows
+
 HEADER_LINE = "id;titel;auftrag;thema;minuten;euro;ort;zeit;aktiv"
 
 
@@ -279,7 +281,7 @@ def test_export_enthält_alle_zeilen_ohne_hidden_spalte(db_conn):
     text = data.decode("utf-8")
     lines = text.strip().split("\n")
     assert lines[0] == HEADER_LINE
-    assert len(lines) == 37  # Kopfzeile + 36 Quests
+    assert len(lines) == 1 + len(seed_quest_rows())  # Kopfzeile + Katalogzeilen
     assert "hidden" not in lines[0]
     # Verborgene und inaktive Zeilen sind im Export enthalten:
     assert any(line.startswith("sq005;") for line in lines)
@@ -294,10 +296,10 @@ def test_export_roundtrip_behaelt_zustand(db_conn):
     # Rückimport in dieselbe DB: alles unverändert
     result = csvio.prepare_import(db_conn, data)
     assert result["preview"]["counts"]["geaendert"] == 0
-    assert result["preview"]["counts"]["unveraendert"] == 36
+    assert result["preview"]["counts"]["unveraendert"] == len(seed_quest_rows())
     now = datetime.now(UTC).replace(microsecond=0)
     summary = csvio.confirm_import(db_conn, result["token"], now)
-    assert summary["unveraendert"] == 36
+    assert summary["unveraendert"] == len(seed_quest_rows())
     after = {row["id"]: dict(row) for row in store.fetch_quests(db_conn)}
     assert before == after
     assert store.get_quest(db_conn, "sq007")["hidden"] == 1
@@ -343,4 +345,4 @@ def test_mitgelieferte_quests_csv_ist_valide():
     result = csvio.parse_and_validate(path.read_bytes())
     assert result["fatal"] is None
     assert result["errors"] == []
-    assert len(result["rows"]) == 36
+    assert len(result["rows"]) == len(seed_quest_rows())
