@@ -65,11 +65,6 @@ Danach auf dem Handy `https://<host>.<tailnet>.ts.net/` öffnen. Das
 Webmanifest macht die App zum Installieren auf dem Startbildschirm tauglich
 (PWA-Basics).
 
-**Host-Allowlist beachten:** Der Tailscale-Hostname muss in `ALLOWED_HOSTS`
-stehen – in `.env` (Variante A) oder `/etc/odyssey/odyssey.env`
-(Variante B) – sonst antwortet die App mit 403 „Host nicht erlaubt."
-(Standard ohne Konfiguration: nur `localhost,127.0.0.1,::1`).
-
 ### 4. Update
 
 ```bash
@@ -123,9 +118,9 @@ docker compose logs -f weather-worker
   `ODYSSEY_BIND_IP=0.0.0.0` setzen, `docker compose up -d`. **Achtung:**
   ohne Login wäre die App dann im gesamten LAN erreichbar. Empfohlen
   bleibt 127.0.0.1 + `tailscale serve`.
-- `ALLOWED_HOSTS` in `.env` erlaubt die Hostnamen des privaten Zugangs,
-  komma-separiert (Standard: `localhost,127.0.0.1,::1`). Bei Tailscale den
-  eigenen Tailscale-HTTPS-Hostnamen ergänzen.
+- Hinweis Host-Header: Es gibt **keine** Host-Allowlist mehr (bewusste
+  Entscheidung des Betreibers für den privaten Betrieb). Jeder Host-Header
+  wird bedient; „Host nicht erlaubt." kann nicht mehr auftreten.
 - `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
   einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
 - Wetter bleibt alt: `docker compose logs weather-worker`; ohne
@@ -166,7 +161,7 @@ Danach identisch zu Variante A: `tailscale serve --bg 8080`, Healthcheck
 Wetter nachträglich konfigurieren:
 
 ```bash
-sudoedit /etc/odyssey/odyssey.env   # WEATHER_LAT/WEATHER_LON + ALLOWED_HOSTS eintragen
+sudoedit /etc/odyssey/odyssey.env   # WEATHER_LAT/WEATHER_LON eintragen
 sudo systemctl restart odyssey-web
 systemctl start odyssey-weather.service   # erster Abruf sofort
 ```

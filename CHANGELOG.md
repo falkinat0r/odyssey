@@ -65,18 +65,14 @@ bis V0.1abnahme `V0.x`, danach semantisch.
 - **Doku nachgezogen:** `02-Pflichtenheft.md` (Abschnitt „Fortschritt"
   jetzt mit Rängen, Stufen und Geheimnissen; Abnahme 8 prüft alle Erfolge)
   und `01-Lastenheft.md` (L9) auf V0.2 gehoben.
-- **Sicherheit-Härtung (Code-Scanning-Autofix, PR #1):** Host-Allowlist
-  (`ALLOWED_HOSTS`) wieder eingeführt – Requests mit unerlaubtem Hostnamen
-  bekommen 403; Default `localhost,127.0.0.1,::1`, für Tailscale-/LAN-
-  Zugriff den eigenen Hostnamen in `.env` setzen. Zusätzlich: Upload-Limit
-  (`MAX_CONTENT_LENGTH`, 413 bei Überschreitung), Sicherheits-Header
-  (`X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`) und härtere
-  Dateirechte im LXC-Installer (App-Verzeichnis root:eigen, Venv
-  schreibgeschützt). Die 0.1.0-Notiz „Host-Allowlist entfernt" ist damit
-  überholt.
-- **`compose.yaml`:** `ALLOWED_HOSTS` wird jetzt auch an den Container
-  weitergereicht – ohne diese Zeile wäre die `.env`-Variable im Docker-
-  Pfad wirkungslos geblieben (Tailscale-Hostname sonst → 403).
+- **Sicherheit-Härtung (Code-Scanning-Autofix, PR #1 – teilweise
+  übernommen):** Upload-Limit (`MAX_CONTENT_LENGTH`, 413 bei
+  Überschreitung), Sicherheits-Header (`X-Frame-Options: DENY`, CSP
+  `frame-ancestors 'none'`) und härtere Dateirechte im LXC-Installer
+  (App-Verzeichnis root:eigen, Venv schreibgeschützt) übernommen. Die vom
+  Autofix vorgeschlagene Host-Allowlist wurde **nicht** übernommen – die
+  App bedient weiterhin jeden Host-Header (bewusste Betreiber-Entscheidung
+  für den privaten LAN-/Tailnet-Betrieb, bereits in V0.1.0 getroffen).
 
 ### Abweichung vom Pflichtenheft (freigegeben)
 
@@ -89,13 +85,12 @@ bis V0.1abnahme `V0.x`, danach semantisch.
 
 ### QA & Tests
 
-- Suite: **232 pytest-Tests** (V0.2: +45 gegenüber V0.1.1), alle grün.
+- Suite: **231 pytest-Tests** (V0.2: +44 gegenüber V0.1.1), alle grün.
   Neu: `test_gamification.py` auf 61 Tests erweitert (Stufen knapp
   unter/an der Schwelle, Geheimnisse, Register-Konsistenz, Ränge an
   Grenzen, Übersicht), `test_fortschritt_ui.py` (9) für Rendering,
-  Kennzahlen und Bestätigungs-Labels sowie drei Smoke-Tests der
-  Sicherheit-Härtung (fremder Host → 403, Frame-Embedding verhindert,
-  über-großer Upload → 413).
+  Kennzahlen und Bestätigungs-Labels sowie zwei Smoke-Tests der
+  Sicherheit-Härtung (Frame-Embedding verhindert, über-großer Upload → 413).
 - Browser-QA (360-px-Chip, Dark-Kontrast der neuen Klassen): **extern
   ausstehend** – lokal ohne Node/Docker nicht prüfbar; der Chip wurde
   konservativ skaliert (XP-Teil ab ≤ 540 px ausgeblendet). Prüfschritte
