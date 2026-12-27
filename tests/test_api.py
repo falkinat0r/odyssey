@@ -87,7 +87,9 @@ def test_done_bucht_xp_und_achievement_einmal(client, db_conn):
     ledger = db_conn.execute("SELECT COUNT(*) AS n FROM xp_ledger WHERE run_id = ?", (run_id,)).fetchone()
     assert ledger["n"] == 1
     achievements = db_conn.execute("SELECT code FROM achievements").fetchall()
-    assert [row["code"] for row in achievements] == ["losgezogen"]
+    # containment, nicht Gleichheit: die gezogene Quest kann 0-€-Budget haben
+    # (V0.2-Geheimnis „Null-Kosten" würde dann zusätzlich auslösen).
+    assert "losgezogen" in [row["code"] for row in achievements]
 
     # Zweiter Aufruf mit NEUER Aktions-ID: 409 (Zustand schon done)
     again = post_json(client, f"/runs/{run_id}/done", token)
