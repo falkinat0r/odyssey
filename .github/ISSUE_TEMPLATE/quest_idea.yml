@@ -1,0 +1,47 @@
+name: Quest-Idee / Feature
+description: Eine neue Quest, ein Thema oder ein Feature-Wunsch.
+title: "[Quest] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Quest-Ideen am liebsten als CSV-Zeile nach Vertrag (docs/CSV-IMPORT.md) –
+        dann kann sie direkt importiert werden. siehe auch CONTRIBUTING.md.
+  - type: textarea
+    id: quest
+    attributes:
+      label: Quest-Idee
+      description: Titel, Auftrag und die Katalog-Felder – wie eine CSV-Zeile, nur lesbar.
+      value: |
+        Titel:
+        Auftrag:
+        Thema:
+        Minuten:
+        Euro:
+        Ort:
+        Zeit:
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation (optional)
+      description: Wofür ist die Quest gut? Anlass, Saison, Region, Date-Setup, Solo-Modus …
+  - type: textarea
+    id: csv
+    attributes:
+      label: CSV-Zeile (optional)
+      description: |
+        Falls vorhanden: exakt eine Datenzeile nach docs/CSV-IMPORT.md
+        (ohne Kopfzeile). Vorschau-Import unter Einstellungen → Katalog prüft sie.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vorab-Check
+      options:
+        - label: Die Idee ist eine einzelne Quest (kein Feature-Request) – sonst bitte Feature als Freitext beschreiben
+          required: false
+        - label: Ich habe geprüft, dass die Quest in den Sperrfristen/Filtern sinnvoll ist (Dauer ≤ 720 Min)
+          required: false

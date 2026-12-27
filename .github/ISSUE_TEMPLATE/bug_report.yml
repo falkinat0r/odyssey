@@ -1,0 +1,59 @@
+name: Bug-Report
+description: Etwas ist kaputt oder verhält sich unerwartet.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! Hinweis: ODYSSEY ist ein privates Single-User-
+        Projekt – Fragen zu Deployment/Tailscale beantwortet docs/DEPLOYMENT.md.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was ist stattdessen passiert?
+      placeholder: |
+        1. Startseite geöffnet, Filter auf „1 Std" gestellt
+        2. „Gib mir eine Sidequest" geklickt
+        3. Erwartet: eine Karte. Bekommen: …
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zur Reproduktion
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: betrieb
+    attributes:
+      label: Betrieb
+      description: Wie läuft die Instanz?
+      options:
+        - Lokal (python wsgi.py)
+        - Docker Compose
+        - LXC/systemd (deploy/install-lxc.sh)
+        - Sonstiges
+    validations:
+      required: true
+  - type: textarea
+    id: umgebung
+    attributes:
+      label: Umgebung (optional)
+      description: |
+        Browser/Gerät, Python-Version, Wetter konfiguriert (ja/nein),
+        relevante Logs (`docker compose logs -f web` bzw. `journalctl -u odyssey-web`).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vorab-Check
+      options:
+        - label: Ich habe in docs/TESTING.md und docs/DEPLOYMENT.md gesucht (Fehlersuche)
+          required: false
+        - label: Der Bug betrifft die eigene Instanz, nicht den Seed-Katalog
+          required: false
