@@ -5,9 +5,9 @@ eigenen Quest-Katalog genau eine Karte, die zu Zeit, Budget und Ort passt –
 mit Wetterhinweis, Sperrfristen gegen Wiederholung und einem ruhigen
 Fortschrittssystem.
 
-**Glocal only:** Quests finden in deinem eigenen Kiez und Umfeld statt –
+**local only:** Quests finden in deinem eigenen Umfeld statt –
 keine Cloud, kein Social-Feed, kein Konto, keine KI im Kernpfad. Selbst
-gehostet, Single-User, mobil optimiert. Nutzbar für spontane Date-Ideen,
+gehostet, Single-User, mobil optimiert. Nutzbar für spontane Ideen,
 Solo-Ausflüge und Mikro-Abenteuer.
 
 <!--
@@ -132,7 +132,7 @@ Datenverzeichnis persistiert (`.secret_key`, 0600).
 Koordinaten an `api.open-meteo.com` übertragen – keine anderen Daten, keine
 Nutzerposition (nur die grobe Referenzregion).
 
-## Date-Ideen & Glocal-Quests
+## Date-Ideen & local-Quests
 
 Die App hat **keinen Date-Modus** – und soll keinen haben: Der Katalog ist
 das Produkt. Date-Ideen sind einfach Quests, und der Katalog ist per CSV
@@ -169,7 +169,7 @@ Bestandszeilen). Eigene Date-Packs sind damit einfach eine eigene CSV-Datei.
 - **Budget** z. B. `20` € – oder leer lassen (= unbegrenzt).
 - **Ort** drinnen/draußen, je nach Wetter und Laune.
 
-### Glocal
+### local
 
 Der Seed-Katalog (100 Quests) ist an die Alb-Region rund um Mössingen/
 Öschingen verankert (Höhenwege, Aussichtspunkte, Wasserfälle, Wirtschaften).
