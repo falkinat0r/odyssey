@@ -65,6 +65,11 @@ Danach auf dem Handy `https://<host>.<tailnet>.ts.net/` öffnen. Das
 Webmanifest macht die App zum Installieren auf dem Startbildschirm tauglich
 (PWA-Basics).
 
+**Host-Allowlist beachten:** Der Tailscale-Hostname muss in `ALLOWED_HOSTS`
+stehen – in `.env` (Variante A) oder `/etc/odyssey/odyssey.env`
+(Variante B) – sonst antwortet die App mit 403 „Host nicht erlaubt."
+(Standard ohne Konfiguration: nur `localhost,127.0.0.1,::1`).
+
 ### 4. Update
 
 ```bash
@@ -161,7 +166,7 @@ Danach identisch zu Variante A: `tailscale serve --bg 8080`, Healthcheck
 Wetter nachträglich konfigurieren:
 
 ```bash
-sudoedit /etc/odyssey/odyssey.env   # WEATHER_LAT/WEATHER_LON eintragen
+sudoedit /etc/odyssey/odyssey.env   # WEATHER_LAT/WEATHER_LON + ALLOWED_HOSTS eintragen
 sudo systemctl restart odyssey-web
 systemctl start odyssey-weather.service   # erster Abruf sofort
 ```
