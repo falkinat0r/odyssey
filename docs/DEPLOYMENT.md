@@ -118,9 +118,9 @@ docker compose logs -f weather-worker
   `ODYSSEY_BIND_IP=0.0.0.0` setzen, `docker compose up -d`. **Achtung:**
   ohne Login wäre die App dann im gesamten LAN erreichbar. Empfohlen
   bleibt 127.0.0.1 + `tailscale serve`.
-- Hinweis Host-Header: Es gibt **keine** Host-Allowlist mehr (bewusste
-  Entscheidung des Betreibers für den privaten Betrieb). Jeder Host-Header
-  wird bedient; „Host nicht erlaubt." kann nicht mehr auftreten.
+- `ALLOWED_HOSTS` in `.env` erlaubt die Hostnamen des privaten Zugangs,
+  komma-separiert (Standard: `localhost,127.0.0.1,::1`). Bei Tailscale den
+  eigenen Tailscale-HTTPS-Hostnamen ergänzen.
 - `500` beim Start: meist eine falsche `.env` (z. B. `ODYSSEY_DB` zeigt auf
   einen nicht beschreibbaren Pfad) – `docker compose logs web` prüfen.
 - Wetter bleibt alt: `docker compose logs weather-worker`; ohne
