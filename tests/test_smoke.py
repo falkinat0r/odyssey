@@ -1,6 +1,8 @@
 """Smoke-Tests der Foundation: App startet, Schema steht, Seed wirkt, Healthcheck OK."""
 from __future__ import annotations
 
+import io
+
 from app import db as dbmod
 
 from conftest import seed_quest_rows
@@ -51,10 +53,28 @@ def test_seed_verteilt_wie_csv(db_conn):
 
 
 def test_jeder_host_header_wird_akzeptiert(app):
-    """Die Host-Allowlist wurde auf Betreiber-Wunsch entfernt (privater
-    Single-User-Dienst im Tailnet/LAN): Jeder Host-Header wird bedient."""
+    """Ein konfigurierter Host-Header wird bedient."""
     response = app.test_client().get("/", headers={"Host": "beliebiger-host.example"})
     assert response.status_code == 200
+
+
+def test_unbekannter_host_header_wird_abgelehnt(app):
+    response = app.test_client().get("/", headers={"Host": "unrelated.example"})
+    assert response.status_code == 403
+
+
+def test_frame_embedding_wird_verhindert(client):
+    response = client.get("/")
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+
+
+def test_multipart_ueber_maximale_groesse_wird_abgewiesen(client):
+    response = client.post(
+        "/import/preview",
+        data={"file": (io.BytesIO(b"x" * (1024 * 1024 + 128 * 1024)), "large.csv")},
+    )
+    assert response.status_code == 413
 
 
 def test_version_im_footer_sichtbar(client):

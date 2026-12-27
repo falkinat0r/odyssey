@@ -71,7 +71,8 @@ for item in app wsgi.py quests.csv requirements.txt; do
     [ -e "$SRC_DIR/$item" ] || fail "$SRC_DIR/$item fehlt – Skript aus dem Repo-Stamm ausführen?"
     cp -a "$SRC_DIR/$item" "$APP_DIR/"
 done
-chown -R "$USER_NAME:$USER_NAME" "$APP_DIR"
+chown -R root:root "$APP_DIR"
+chmod 755 "$APP_DIR"
 
 # --- 3. Virtuelle Umgebung + Abhängigkeiten ---------------------------------
 if [ ! -x "$APP_DIR/.venv/bin/python" ]; then
@@ -81,7 +82,8 @@ fi
 log "Abhängigkeiten installieren (requirements.txt)"
 "$APP_DIR/.venv/bin/pip" install --quiet --upgrade pip
 "$APP_DIR/.venv/bin/pip" install --quiet -r "$APP_DIR/requirements.txt"
-chown -R "$USER_NAME:$USER_NAME" "$APP_DIR/.venv"
+chown -R root:root "$APP_DIR/.venv"
+chmod -R go-w "$APP_DIR/.venv"
 
 # --- 4. Konfiguration --------------------------------------------------------
 ENV_FILE="$CONF_DIR/odyssey.env"

@@ -25,6 +25,7 @@ _HTTP_MESSAGES = {
     404: "Seite nicht gefunden.",
     405: "Methode nicht erlaubt.",
     409: "Konflikt – der Zustandswechsel ist gerade nicht möglich.",
+    413: "Anfrage zu groß.",
     500: "Interner Fehler – bitte erneut versuchen.",
 }
 
@@ -79,7 +80,30 @@ def create_app(config: Config | None = None) -> Flask:
     app.config["PORT"] = cfg.port
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["MAX_CONTENT_LENGTH"] = csvio.MAX_FILE_BYTES + 64 * 1024
     app.json.sort_keys = False
+
+    @app.before_request
+    def _validate_host() -> object | None:
+        host = request.host.lower().strip()
+        if host.startswith("["):
+            host = host[1:host.find("]")]
+        else:
+            host = host.split(":", 1)[0].rstrip(".")
+        if host not in cfg.allowed_hosts:
+            return jsonify({
+                "error": {
+                    "code": 403,
+                    "message": "Host nicht erlaubt.",
+                }
+            }), 403
+        return None
+
+    @app.after_request
+    def _set_security_headers(response):
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        return response
 
     if cfg.secret_key_generated:
         app.logger.warning(
