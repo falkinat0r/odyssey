@@ -35,7 +35,7 @@ Ersetzung des Seeds.
 
 Vor einem PR:
 
-- `python -m pytest tests\ -q` – alle Tests müssen grün (aktuell 187).
+- `python -m pytest tests\ -q` – alle Tests müssen grün (aktuell 229).
 - Neue Regeln bekommen Tests mit kleinen Fixtures (siehe `tests/conftest.py`:
   `empty_catalog`, `insert_quest`, `csrf_from_page`, `post_json`);
   zeitabhängige Logik über injizierte `now`/`rng` testen – nie von der

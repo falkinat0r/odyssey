@@ -14,7 +14,7 @@ V0.2-Ausbau (freigegebene Abweichung vom „sechs Erfolge“- Wortlaut):
   Level-Bereich trägt jedoch einen Odyssey-Rang als Etikett (siehe RANKS).
 - Stufen: Fünf Erfolg-Familien haben Bronze/Silber/Gold. Die Bestands-Codes
   bleiben als Bronze-Stufe erhalten – keine Migration, Idempotenz bleibt.
-- Neue Familien: Ausdauer (Abschlüsse insgesamt) und THEMENSPEZIALIST
+- Neue Familien: Ausdauer (Abschlüsse insgesamt) und Themenspezialist
   (verschiedene Quests je Thema).
 - Geheimnisse: Fünf versteckte Erfolge, die erst bei Freischaltung ihren
   Namen zeigen; zuvor erscheinen sie als „???“ mit vagem Hinweis.

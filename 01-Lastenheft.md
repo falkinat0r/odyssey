@@ -24,7 +24,7 @@ Die Ortsideen sq001 bis sq003 stützen sich auf die [Picknickempfehlungen der St
 ## Ergänzende Muss-Ziele V0.1
 - L7 Der normale Knopf liefert kleine Ideen bis zwei Stunden. Unter „Mehr Zeit“ sind spontane Abenteuer bis vier Stunden und Tagesausflüge bis zwölf Stunden einzeln freischaltbar. Nach Abschluss wieder kurz starten.
 - L8 Automatisch speichern. Nach erneutem Öffnen bleiben die Karte und der zuletzt bestätigte Stand sichtbar. Probleme beim Speichern klar melden.
-- L9 Erfahrungspunkte, Level und sechs Erfolge würdigen abgeschlossene Erlebnisse. Fortschritt dezent und ohne Verlust bei Pausen. Keine Ranglisten oder täglichen Verpflichtungen.
+- L9 Erfahrungspunkte, Level und Erfolge würdigen abgeschlossene Erlebnisse (V0.2 ausgebaut: Rang-Etiketten, Stufen-Familien und Geheimnisse – Details im Pflichtenheft). Fortschritt dezent und ohne Verlust bei Pausen. Keine Ranglisten oder täglichen Verpflichtungen.
 - L10 Wetter, Sonnenaufgang und Sonnenuntergang für einen konfigurierbaren Referenzort unterstützen die Auswahl. Der normale Generator bleibt bei API-Ausfall benutzbar.
 - L11 Hochwertige, minimalistische Oberfläche mit genau einer Hauptaktion pro Ansicht. Fortschritt darf die Aufgabe optisch nie überlagern.
 

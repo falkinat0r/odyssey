@@ -42,7 +42,7 @@ Regeln (siehe auch `AGENTS.md`):
 | `runs` | Karten mit `snapshot`+`context`, Status, ordinal, xp |
 | `settings` | Filter als Key-Value-Paare (max_minutes, budget, ort, exclusive; `mode` nur Legacy-Eingabe). Migration `settings_version=2` überführt alte Modi treu (Meta-Flag) |
 | `xp_ledger` | XP-Buchung, **run_id als Primärschlüssel** (doppelte Vergabe unmöglich) |
-| `achievements` | Freigeschaltete Erfolge (code, run_id, unlocked_at) |
+| `achievements` | Freigeschaltete Erfolge (code, run_id, unlocked_at). V0.2: 27 Codes – Stufen-Familien (Bronze/Silber/Gold) + Geheimnisse; Bestands-Codes bleiben als Bronze-Stufe erhalten (keine Migration) |
 | `weather_cache` | Letzter gültiger Wetterstand je Referenzort (atomarer Ersatz) |
 | `processed_actions` | Verarbeitete `action_id`s → Idempotenz/Replay |
 | `import_previews` | Serverseitige CSV-Vorschauen (Token bindet an Datei + Katalogversion) |
@@ -79,7 +79,11 @@ Fenster in **Europe/Berlin** (`app/timeutil.py`).
 - Übergänge laufen atomar: `UPDATE … WHERE id = ? AND status = ?`
   (`store._transition`), Conflict → HTTP 409.
 - `done` bucht XP + prüft Erfolge + resettet Modus/Zeit **in einer
-  Transaktion**.
+  Transaktion**. Das Erfolg-Register (XP-Tabelle, Level-Formel, Ränge,
+  Stufen- und Geheimnis-Schwellen) liegt in `gamification.py`; die
+  Schwellen werden aus den `done`-Snapshots berechnet (inkl.
+  eingefrorenem `context.max_precip` für „Regenritter“ – Alt-Runs lösen
+  ihn nie aus).
 - `skipped`/`aborted`/`done` erzeugen Sperrfristen (24 h/24 h/30 Tage),
   die die Engine bei der nächsten Ziehung berücksichtigt (Grenzwert: dann
   wieder zulässig).
@@ -144,7 +148,8 @@ Ziehung wartet auf offene Änderungen), Live-Trefferzahl per
 gestarteten Karte. Ohne JavaScript sind alle Aktionen normale Formulare
 (Filter-Bottom-Sheet als `details`/`summary`).
 
-Shell (V0.1.1): Kopfzeile mit Marke + Level-Chip, fixe Boden-Navigation
+Shell (V0.1.1, V0.2): Kopfzeile mit Marke + Level-Chip („Level N · Rang“,
+schmal ab ≤ 540 px ohne XP-Teil), fixe Boden-Navigation
 (Entdecken · Verlauf · Erfolge · Einstellungen) mit `aria-current`;
 Design-System in `style.css` (Token-Palette, Dark Mode via
 `prefers-color-scheme`, Höhenlinien-Muster, Touch-Ziele ≥ 48 px).
@@ -152,7 +157,16 @@ Design-System in `style.css` (Token-Palette, Dark Mode via
 ## Bewusste Vereinfachungen (V0.1)
 
 - Single-User: keine Konten, keine Rollen, keine Sessions über Gerätewechsel
-  hinaus (Cookie-Session + DB-Sitzungslogik für die Pilotquote).
+  hinaus (Cookie-Session + DB-Sitzungslogik für die Pilotquote); „solo"
+  heißt hier ausdrücklich Single-User ohne Gruppen-UI (keine Teilen-
+  Funktion).
+- Idempotenz über `processed_actions` (jeder POST mit `csrf_token` +
+  `action_id`; Replay liefert die gespeicherte Antwort) plus partielles
+  Unique-Index gegen Doppeltipp/parallele Requests (pro Sitzung und
+  global).
 - Gunicorn nur unter Linux/Docker; lokal Flask-Dev-Server.
+- Keine Host-Allowlist: die App akzeptiert jeden Host-Header – bewusste
+  Abweichung für privaten LAN-/Tailnet-Betrieb (Freigabe und Begründung:
+  CHANGELOG 0.1.0).
 - Kein Service-Worker/Offline-Cache (keine Offline-Zusage).
 - Jahresansicht (Optional aus Lastenheft) bleibt im Backlog.

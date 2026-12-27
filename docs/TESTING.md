@@ -5,7 +5,7 @@
 ```powershell
 # Windows (diese Entwicklungsumgebung)
 .venv\Scripts\python.exe -m pytest tests\ -q
-# -> 187 passed
+# -> 229 passed
 
 # Linux/macOS
 .venv/bin/python -m pytest tests -q
@@ -24,7 +24,8 @@ kein Docker, kein Netzwerk – alle Tests laufen gegen temporäre SQLite-Dateien
 | `test_api.py` | 56 | Abnahmeptest 1 (erste Karte aus dem Seed-Katalog), Zustandsmaschine, Idempotenz (Replay), Doppeltipp, **parallele** Draws (3 Threads → höchstens eine offene Karte), Neustart-Persistenz, CSRF (403), Aktions-IDs (400), Sitzungsregeln (ordinal, 30 min, offener Karte hält Sitzung, erster Start), Filter-Persistenz, Reset nach Abschluss; V0.1.1: `/filter-count` (read-only, Engine-getreu), Migration `settings_version`, Reload-Sicherheit (Empty/Bestätigung), Wetterstrip nur mit frischem Cache, Empty-Relax-Optionen, Started-Ansicht |
 | `test_csv.py` | 31 | Kopfzeile exakt/Reihenfolge, BOM, Kodierung, Größe/Zeilenlimits, ID-Muster, Textlimits, Formelzeichen, Enums, Duplikate, Quoting, Vorschau-Zählung, transaktionales Upsert, Token einmalig, Katalogkonflikt, Alles-oder-nichts, > 720 min Altimport, hidden/Round-Trip, Seed |
 | `test_weather.py` | 18 | Payload-Validierung (unvollständig, unplausibel, Sonnenzeiten), Abruf mit injizierter `fetch_fn` (Erfolg, Netzwerkfehler, kaputtes JSON, unplausibel, ohne Konfiguration keine Anfragen), Cache-Frische 2 h/24 h, fremder Standort, URL-Parameter |
-| `test_gamification.py` | 28 | XP-Tabelle an allen Grenzen (parametrisiert), Level-Formel (parametrisiert), alle sechs Erfolge knapp unter/an der Schwelle, Idempotenz |
+| `test_gamification.py` | 61 | XP-Tabelle an allen Grenzen (parametrisiert), Level-Formel (parametrisiert), Ränge an allen Grenzen (parametrisiert), Bronze-Erfolge und V0.2-Stufen (Silber/Gold) knapp unter/an der Schwelle, fünf Geheimnisse (inkl. Regenritter nur mit eingefrorenem `max_precip`), Register-Konsistenz (27 Codes, Bestands-Codes erhalten), `achievement_overview`, Idempotenz |
+| `test_fortschritt_ui.py` | 9 | V0.2-Rendering: Rang im Chip/Hero, gruppierende Erfolgsseite mit Geheimnisse-Sektion („???" + Hinweis), Kennzahlen-Block (`progress_stats`: Summen/Themen/Quote), Bestätigung mit Stufen-Name und „Geheimnis enthüllt", `_build_context` friert `max_precip` nur draußen ein, Fehlerseite ohne `progress`-Kontext |
 | `test_persistenz.py` | 7 | Backup → leeres Volume → identischer Zustand (Abnahme 6), Filterwechsel bei aktivem Angebot (Abnahme 7), 90+10 XP → Level 2 (Abnahme 8), Retry nach Timeout buchen einmal, Fortschritt nach Katalogänderung/Neustart (Abnahme 10), Ziehen ohne Wetter/Netzwerk (Abnahme 9) |
 
 ## Abnahmeprüfungen 1–10 (Pflichtenheft) — Stand lokal

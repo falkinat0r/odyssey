@@ -14,7 +14,7 @@ from werkzeug.exceptions import HTTPException
 from . import csvio, db
 from .config import Config, load_config
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SEED_PATH = BASE_DIR / "quests.csv"
