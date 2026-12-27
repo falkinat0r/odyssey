@@ -43,7 +43,6 @@ def cfg_weather(tmp_path, **overrides) -> Config:
         secret_key="t", secret_key_generated=False, db_path=tmp_path / "w.db",
         weather_enabled=True, weather_lat=48.5,
         weather_lon=8.8, weather_location_name="Mössingen", port=8080,
-        allowed_hosts=("localhost", "127.0.0.1", "::1"),
     )
     defaults.update(overrides)
     return Config(**defaults)

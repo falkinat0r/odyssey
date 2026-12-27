@@ -53,14 +53,10 @@ def test_seed_verteilt_wie_csv(db_conn):
 
 
 def test_jeder_host_header_wird_akzeptiert(app):
-    """Ein konfigurierter Host-Header wird bedient."""
+    """Die Host-Allowlist wurde auf Betreiber-Wunsch entfernt (privater
+    Single-User-Dienst im Tailnet/LAN): Jeder Host-Header wird bedient."""
     response = app.test_client().get("/", headers={"Host": "beliebiger-host.example"})
     assert response.status_code == 200
-
-
-def test_unbekannter_host_header_wird_abgelehnt(app):
-    response = app.test_client().get("/", headers={"Host": "unrelated.example"})
-    assert response.status_code == 403
 
 
 def test_frame_embedding_wird_verhindert(client):

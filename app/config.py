@@ -91,7 +91,6 @@ class Config:
     weather_lon: float | None
     weather_location_name: str
     port: int
-    allowed_hosts: tuple[str, ...]
 
     @property
     def weather_configured(self) -> bool:
@@ -120,14 +119,6 @@ def load_config() -> Config:
     if lon is not None and not -180.0 <= lon <= 180.0:
         lon = None
 
-    allowed_hosts = tuple(
-        host.strip().lower().rstrip(".")
-        for host in os.environ.get("ALLOWED_HOSTS", "").split(",")
-        if host.strip()
-    )
-    if not allowed_hosts:
-        allowed_hosts = ("localhost", "127.0.0.1", "::1")
-
     return Config(
         secret_key=secret_key,
         secret_key_generated=generated,
@@ -137,5 +128,4 @@ def load_config() -> Config:
         weather_lon=lon,
         weather_location_name=os.environ.get("WEATHER_LOCATION_NAME", "").strip() or "Mössingen",
         port=int(os.environ.get("PORT", "8080") or 8080),
-        allowed_hosts=allowed_hosts,
     )

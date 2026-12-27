@@ -41,7 +41,6 @@ def make_config(tmp_path: Path, **overrides) -> Config:
         weather_lon=None,
         weather_location_name="Mössingen",
         port=8080,
-        allowed_hosts=("localhost", "127.0.0.1", "::1", "beliebiger-host.example"),
     )
     defaults.update(overrides)
     return Config(**defaults)
