@@ -42,6 +42,10 @@ services:
       # im Daten-Volume (/data/.secret_key). Für stabilen Betrieb über
       # Neustarts hinweg kann ein eigener Wert in .env gesetzt werden.
       SECRET_KEY: ${SECRET_KEY:-}
+      # Erlaubte Hostnamen (komma-separiert); leer => App-Default
+      # localhost,127.0.0.1,::1. Bei Tailscale-/LAN-Zugriff den eigenen
+      # Hostnamen in .env setzen (siehe docs/DEPLOYMENT.md).
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
       # Leere Koordinaten => KEINE externen Anfragen (App voll nutzbar).
       WEATHER_LAT: ${WEATHER_LAT:-}
