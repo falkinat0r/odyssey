@@ -27,7 +27,7 @@ kuratierbar (Import/Export unter *Einstellungen → Katalog*).
    alles-oder-nichts und löscht nie Bestandszeilen.
 
 Hinweis: Der Seed-Katalog (`quests.csv`, 100 Quests) ist bewusst kuratiert
-und glocal (Alb-Region rund um Mössingen/Öschingen). Themen-Packs (Saison,
+und local (Alb-Region rund um Mössingen/Öschingen). Themen-Packs (Saison,
 Anlass, Date-Ideen) sind als **eigene CSV-Profile** willkommen – nicht als
 Ersetzung des Seeds.
 
