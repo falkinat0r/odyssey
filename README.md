@@ -5,9 +5,9 @@ deinem eigenen Quest-Katalog genau eine Karte, die zu Zeit, Budget und Ort
 passt – mit Wetterhinweis, Sperrfristen gegen Wiederholung und einem
 ruhigen Fortschrittssystem.
 
-**Glocal only:** Quests finden in deinem eigenen Kiez und Umfeld statt –
+**local only:** Quests finden in deinem eigenen Umfeld statt –
 keine Cloud, kein Social-Feed, kein Konto, keine KI im Kernpfad. Selbst
-gehostet, Single-User, mobil optimiert. Nutzbar für spontane Date-Ideen,
+gehostet, Single-User, mobil optimiert. Nutzbar für spontane Ideen,
 Solo-Ausflüge und Mikro-Abenteuer.
 
 [![Version](https://img.shields.io/badge/Version-v0.2.0-245443?style=flat)](CHANGELOG.md)
@@ -103,6 +103,15 @@ Datenverzeichnis persistiert (`.secret_key`, 0600).
 **Datenschutzhinweis Wetter:** Bei aktiviertem Wetter werden die
 konfigurierten Koordinaten an `api.open-meteo.com` übertragen – keine
 anderen Daten, keine Nutzerposition (nur die grobe Referenzregion).
+**Datenschutzhinweis Wetter:** Bei aktiviertem Wetter werden die konfigurierten
+Koordinaten an `api.open-meteo.com` übertragen – keine anderen Daten, keine
+Nutzerposition (nur die grobe Referenzregion).
+
+## Date-Ideen & local-Quests
+
+Die App hat **keinen Date-Modus** – und soll keinen haben: Der Katalog ist
+das Produkt. Date-Ideen sind einfach Quests, und der Katalog ist per CSV
+vollständig selbst kuratierbar.
 
 ## Dates als Quests
 
@@ -119,6 +128,25 @@ Import über **Einstellungen → Katalog → CSV-Import**: die Vorschau zeigt
 alle Fehler, danach schreibt die Bestätigung transaktional (der Import
 löscht niemals Bestandszeilen). Eigene Date-Packs sind damit einfach eine
 eigene CSV-Datei – Vertrag: [docs/CSV-IMPORT.md](docs/CSV-IMPORT.md).
+Import: **Einstellungen → Katalog → CSV-Import** (zweistufig: Vorschau zeigt
+alle Fehler, Bestätigung schreibt transaktional; der Import löscht niemals
+Bestandszeilen). Eigene Date-Packs sind damit einfach eine eigene CSV-Datei.
+
+### Filter für den Date-Abend
+
+- **Zeit bis** „2 Std" – kumulative Obergrenze: auch 30-Minuten-Quests passen
+  dazu; „Nur diese Größenordnung" schränkt auf ein Band ein.
+- **Budget** z. B. `20` € – oder leer lassen (= unbegrenzt).
+- **Ort** drinnen/draußen, je nach Wetter und Laune.
+
+### local
+
+Der Seed-Katalog (100 Quests) ist an die Alb-Region rund um Mössingen/
+Öschingen verankert (Höhenwege, Aussichtspunkte, Wasserfälle, Wirtschaften).
+Das Wetter nutzt nur die **grobe Referenzregion**, die du selbst konfigurierst
+(Standard: Mössingen, 48.41/9.06) – nie deine echte Position. Für den eigenen
+Kiez: `WEATHER_LAT`/`WEATHER_LON`/`WEATHER_LOCATION_NAME` setzen und den
+Katalog per CSV für die eigene Region kuratieren.
 
 ## Projektstruktur
 
@@ -159,8 +187,5 @@ wsgi.py       Einstieg: Dev-Server und Gunicorn
 **Alle Rechte vorbehalten** – privates Homelab-Projekt (Single-User),
 aktuell kein Open-Source-Release.
 
-Wetterdaten © [Open-Meteo](https://open-meteo.com/)
-([Dokumentation](https://open-meteo.com/en/docs),
-[Konditionen](https://open-meteo.com/en/pricing)), Lizenz CC BY 4.0;
-eigene Verdichtung (Starttemperatur, höchstes Regenrisiko über die
-geplante Dauer) gekennzeichnet.
+Die Wetterdaten-Attribution (© Open-Meteo, CC BY 4.0) bleibt davon
+unabhängig immer erforderlich.
