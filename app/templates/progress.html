@@ -2,44 +2,89 @@
 
 {% block title %}Fortschritt · ODYSSEY{% endblock %}
 
+{# Ein Erfolg-Eintrag. `stufe_kurz`: innerhalb einer Familien-Gruppe wird nur
+   die Stufe („Silber“) gezeigt, der Familien-Name steht schon als Überschrift.
+   Geheimnisse zeigen gesperrt „???" + vagen Hinweis (keine Druck-Show). #}
+{% macro erfolg(eintrag, stufe_kurz=false) %}
+  <li class="achievement {{ 'achievement--unlocked' if eintrag.unlocked }}">
+    <span class="achievement-status" aria-hidden="true">
+      {% if eintrag.unlocked %}
+        <svg class="icon icon--accent"><use href="#i-check"></use></svg>
+      {% else %}
+        <svg class="icon icon--muted"><use href="#i-lock"></use></svg>
+      {% endif %}
+    </span>
+    <span class="achievement-body">
+      <span class="achievement-name">
+        {% if eintrag.geheim and not eintrag.unlocked %}???
+        {% elif stufe_kurz and eintrag.stufe_label %}{{ eintrag.stufe_label }}
+        {% else %}{{ eintrag.name }}{% endif %}
+      </span>
+      <span class="achievement-desc">
+        {% if eintrag.geheim and not eintrag.unlocked %}{{ eintrag.hinweis }}
+        {% else %}{{ eintrag.beschreibung }}{% endif %}
+      </span>
+    </span>
+    <span class="achievement-date">
+      {% if eintrag.unlocked %}{{ eintrag.datum }}
+      {% elif eintrag.geheim %}<span class="achievement-locked">Noch offen</span>
+      {% elif eintrag.schwellenwert is not none %}<span class="achievement-progress">{{ eintrag.aktuell }}/{{ eintrag.schwellenwert }}</span>
+      {% else %}<span class="achievement-locked">Noch offen</span>{% endif %}
+    </span>
+  </li>
+{% endmacro %}
+
 {% block main %}
   <section class="page">
     <h1 class="page-title">Fortschritt</h1>
 
     <div class="progress-hero">
-      <p class="progress-level">Level {{ info.level }}</p>
+      <p class="progress-level">Level {{ info.level }} · {{ info.rank }}</p>
       <div class="xp-bar" role="progressbar" aria-label="Fortschritt zum nächsten Level"
            aria-valuenow="{{ info.xp_in_level }}" aria-valuemin="0" aria-valuemax="100"
            style="--xp: {{ info.xp_in_level }}">
         <div class="xp-bar-fill"></div>
       </div>
-      <p class="progress-xp">{{ info.xp_in_level }}/100 XP · insgesamt {{ info.xp_total }} XP</p>
+      <p class="progress-xp">{{ info.xp_in_level }}/100 XP · insgesamt {{ info.xp_total }} XP ·
+        {{ overview.freigeschaltet }}/{{ overview.gesamt }} Erfolge</p>
     </div>
 
+    <h2 class="section-title">Kennzahlen</h2>
+    <ul class="stats-list">
+      <li class="stats-row"><span class="stats-label">Abgeschlossen</span><span class="stats-wert">{{ stats.done }}</span></li>
+      <li class="stats-row"><span class="stats-label">Abgebrochen</span><span class="stats-wert">{{ stats.aborted }}</span></li>
+      <li class="stats-row"><span class="stats-label">Übersprungen / ausgeblendet</span><span class="stats-wert">{{ stats.skipped }} / {{ stats.hidden }}</span></li>
+      {% if stats.quote_prozent is not none %}
+        <li class="stats-row"><span class="stats-label">Abschlüsse ohne Abbruch</span><span class="stats-wert">{{ stats.quote_prozent }} %</span></li>
+      {% endif %}
+      <li class="stats-row"><span class="stats-label">Geschätzte Questzeit</span><span class="stats-wert">{{ stats.zeit_label }}</span></li>
+      <li class="stats-row"><span class="stats-label">Draußen / drinnen</span><span class="stats-wert">{{ stats.draussen }} / {{ stats.drinnen }}</span></li>
+      {% if stats.erster_label %}
+        <li class="stats-row"><span class="stats-label">Erste / letzte Quest</span><span class="stats-wert">{{ stats.erster_label }} · {{ stats.letzter_label }}</span></li>
+      {% endif %}
+    </ul>
+    {% if stats.themen %}
+      <p class="stats-themen">Themen: {% for t in stats.themen %}{{ t.thema }} ({{ t.n }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
+
     <h2 class="section-title">Erfolge</h2>
+    {% for gruppe in overview.familien %}
+      {% set einzelfall = gruppe.einschlaege | length == 1 %}
+      {% if not einzelfall %}
+        <h3 class="family-title">{{ gruppe.label }}</h3>
+      {% endif %}
+      <ul class="achievement-list">
+        {% for eintrag in gruppe.einschlaege %}
+          {{ erfolg(eintrag, not einzelfall) }}
+        {% endfor %}
+      </ul>
+    {% endfor %}
+
+    <h2 class="section-title">Geheimnisse</h2>
     <ul class="achievement-list">
-      {% for achievement in achievements %}
-        <li class="achievement {{ 'achievement--unlocked' if achievement.unlocked }}">
-          <span class="achievement-status" aria-hidden="true">
-            {% if achievement.unlocked %}
-              <svg class="icon icon--accent"><use href="#i-check"></use></svg>
-            {% else %}
-              <svg class="icon icon--muted"><use href="#i-compass"></use></svg>
-            {% endif %}
-          </span>
-          <span class="achievement-body">
-            <span class="achievement-name">{{ achievement.name }}</span>
-            <span class="achievement-desc">{{ achievement.beschreibung }}</span>
-          </span>
-          <span class="achievement-date">
-            {% if achievement.date %}{{ achievement.date }}{% else %}<span class="achievement-locked">Noch offen</span>{% endif %}
-          </span>
-        </li>
+      {% for eintrag in overview.geheimnisse %}
+        {{ erfolg(eintrag, false) }}
       {% endfor %}
     </ul>
-
-    <p class="progress-stats">
-      Abgeschlossen: {{ counts.done }} · Abgebrochen: {{ counts.aborted }}
-    </p>
   </section>
 {% endblock %}

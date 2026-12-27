@@ -82,6 +82,16 @@ def filters_label(filters: dict) -> str:
     return ", ".join(parts) if parts else "keine Filter"
 
 
+def _format_dauer(minuten: int) -> str:
+    """Deutsche Dauer-Anzeige für den Kennzahlen-Block, z. B. „9 h 30 min“."""
+    stunden, rest = divmod(minuten, 60)
+    if stunden and rest:
+        return f"{stunden} h {rest} min"
+    if stunden:
+        return f"{stunden} h"
+    return f"{rest} min"
+
+
 def _request_payload() -> dict:
     """JSON-Body oder Formulardaten als Dict (für POST-Handler)."""
     if request.is_json:
@@ -314,6 +324,10 @@ def _build_context(result: engine.EngineResult, cfg: Config, quest: engine.Quest
     """Friert die Anzeigedaten der Karte zum Ziehungszeitpunkt ein."""
     context: dict = {"daylight_note": result.daylight_note, "weight": result.weight}
     if quest.ort == "draussen":
+        if result.max_precip is not None:
+            # Für den Erfolg „Regenritter“ (V0.2): Regenrisiko strukturiert
+            # einfrieren – ein späterer Wetterwechsel ändert die Karte nie.
+            context["max_precip"] = result.max_precip
         if result.weather_note:
             line = "Wetter nicht verfügbar"
             if result.daylight_note:
@@ -588,7 +602,11 @@ def _run_action(run_id: str, action: str):
                 state["confirmation"] = {
                     "xp": xp,
                     "achievements": [
-                        {"code": code, "name": gamification.achievement_details(code)["name"]}
+                        {
+                            "code": code,
+                            "name": gamification.display_name(code),
+                            "geheim": bool(gamification.achievement_details(code)["geheim"]),
+                        }
                         for code in newly
                     ],
                 }
@@ -760,27 +778,26 @@ def history():
 def progress():
     conn = get_db()
     info = gamification.level_info(store.total_xp(conn))
-    unlocked = store.unlocked_achievements(conn)
-    achievements = []
-    for achievement in gamification.ACHIEVEMENTS:
-        unlocked_at = unlocked.get(achievement["code"])
-        achievements.append(
-            {
-                **achievement,
-                "unlocked": unlocked_at is not None,
-                "date": fmt_datetime_local(unlocked_at) if unlocked_at else None,
-            }
+    overview = gamification.achievement_overview(conn)
+    for gruppe in overview["familien"]:
+        for eintrag in gruppe["einschlaege"]:
+            eintrag["datum"] = (
+                fmt_datetime_local(eintrag["unlocked_at"]) if eintrag["unlocked_at"] else None
+            )
+    for eintrag in overview["geheimnisse"]:
+        eintrag["datum"] = (
+            fmt_datetime_local(eintrag["unlocked_at"]) if eintrag["unlocked_at"] else None
         )
-    counts = store.all_runs_summary(conn)
+    stats = store.progress_stats(conn)
+    stats["zeit_label"] = _format_dauer(stats["minuten"])
+    stats["erster_label"] = fmt_datetime_local(stats["erster"]) if stats["erster"] else None
+    stats["letzter_label"] = fmt_datetime_local(stats["letzter"]) if stats["letzter"] else None
     return render_template(
         "progress.html",
         info=info,
         progress=info,
-        achievements=achievements,
-        counts={
-            "done": counts.get("done", 0),
-            "aborted": counts.get("aborted", 0),
-        },
+        overview=overview,
+        stats=stats,
     )
 
 

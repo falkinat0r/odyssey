@@ -11,7 +11,7 @@
   {% if state.progress %}
     <div class="confirmation-level">
       <div class="confirmation-level-label">
-        <span>Level {{ state.progress.level }}</span>
+        <span>Level {{ state.progress.level }}{% if state.progress.rank %} · {{ state.progress.rank }}{% endif %}</span>
         <span>{{ state.progress.xp_in_level }}/100 XP</span>
       </div>
       <div class="xp-bar" role="progressbar" aria-label="Fortschritt zum nächsten Level"
@@ -25,7 +25,8 @@
   {% for achievement in state.confirmation.achievements %}
     <p class="confirmation-achievement">
       <svg class="icon icon--gold" aria-hidden="true"><use href="#i-trophy"></use></svg>
-      Erfolg freigeschaltet: <strong>{{ achievement.name }}</strong>
+      {% if achievement.geheim %}Geheimnis enthüllt{% else %}Erfolg freigeschaltet{% endif %}:
+      <strong>{{ achievement.name }}</strong>
     </p>
   {% endfor %}
 

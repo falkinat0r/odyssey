@@ -209,6 +209,30 @@ body {
   font-weight: 500;
 }
 
+/* V0.2: Rang im Chip – schmale Screens zeigen „Level N · Rang“ ohne XP-Teil,
+   damit 360 px ohne horizontales Scrollen auskommen (Pflichtenheft-Gate). */
+@media (max-width: 540px) {
+  .level-chip {
+    font-size: 0.78rem;
+    gap: 6px;
+    padding: 4px 10px;
+  }
+
+  .level-chip-xp {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .level-chip {
+    font-size: 0.72rem;
+  }
+
+  .wordmark {
+    letter-spacing: 0.14em;
+  }
+}
+
 .content {
   flex: 1;
   display: flex;
@@ -1395,6 +1419,54 @@ body {
 .achievement-locked {
   font-style: normal;
   opacity: 0.85;
+}
+
+/* V0.2: Familien-Gruppierung, Stufen-Fortschritt, Geheimnisse, Kennzahlen */
+
+.family-title {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.achievement-progress {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.stats-label {
+  color: var(--muted);
+}
+
+.stats-wert {
+  font-weight: 600;
+  text-align: right;
+}
+
+.stats-themen {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 /* Verwaltung / Einstellungen */
