@@ -126,6 +126,42 @@ bestehende V0.1-Oberfläche bei 5 Viewports (360×800, 390×844, 412×915,
   alte Verhalten bereit. Die Migration überführt Bestandsfilter treu
   (Meta-Flag `settings_version`).
 
+## V0.2 — Gamification-Ausbau (Branch `feature/gamification-ausbau`)
+
+Auftrag des Betreibers (2026-12-27, nach Rückfrage-Runde): Komplettpaket
+– mehr Erfolge, Level-Titel, Statistiken – bei **haltenen XP-Werten und
+Level-Formel aus dem Pflichtenheft**, Stufen-System, mehrere Erfolge,
+versteckte Erfolge, Grenzen ohne Ranglisten/Verpflichtungen. Freigabe für
+die Pflichtenheft-Abweichung („sechs Erfolge" → 27) und die Doku
+(Pflichtenheft + CHANGELOG) erteilt.
+
+- ✔ `gamification.py`: Register auf 27 Erfolge erweitert – Bestands-Codes
+  bleiben als Bronze-Stufe (keine Migration, Idempotenz/unveränderte
+  Buchung mit `run_id`-PK), fünf Familien mit Stufen, zwei neue Familien
+  (Ausdauer, Themenspezialist), fünf Geheimnisse; `rank_for_level` +
+  `level_info(...)["rank"]` (Formel unverändert); `achievement_overview`
+  für die gruppierende Anzeige; Historie-Auswertung in einer Pass über
+  alle `done`-Snapshots (inkl. eingefrorenem `context.max_precip`).
+- ✔ XP-Regeln unverändert laut Pflichtenheft (Abnahme 8 bleibt grün).
+- ✔ UI: Level-Chip „Level N · Rang" (responsiv: XP-Teil ab ≤ 540 px
+  ausgeblendet, 360-px-Gate), `/progress`-Hero mit Rang + Erfolge-Zähler,
+  Kennzahlen-Block (`store.progress_stats` über `json_extract`,
+  katalogänderungsfest), Familien-Gruppierung mit dezenter
+  Stufen-Fortschrittsanzeige, Geheimnisse-Sektion („???" + Hinweis),
+  Bestätigung mit Stufen-Name und „Geheimnis enthüllt".
+- ✔ `_build_context` friert `max_precip` strukturiert ein (Regenritter);
+  Alt-Runs lösen den Erfolg bewusst nie aus.
+- ✔ Tests: 187 → **229** (+42): `test_gamification.py` 28 → 61, neu
+  `test_fortschritt_ui.py` (9); Bestands-Tests dollen die 0-€-Quest ab,
+  damit „Null-Kosten" nicht ungewollt mitzündet. Alle grün.
+- ✔ Doku: `02-Pflichtenheft.md` (Fortschritt V0.2, Gestaltung, Abnahme 8),
+  `01-Lastenheft.md` (L9), CHANGELOG (Hinzugefügt/Abweichung/QA),
+  README, AGENTS/CONTRIBUTING/TESTING (Testzahl), ARCHITECTURE;
+  `__version__ = "0.2.0"`.
+- ◐ Browser-QA des Chips (360 px ohne horizontales Scrollen, Dark-Kontrast
+  der neuen Klassen): lokal nicht prüfbar (kein Node/Docker) – Chip
+  konservativ skaliert; Prüfschritte in docs/TESTING.md.
+
 ## Offene Punkte (bewusst)
 
 - Docker-/Browser-/Geräte-Prüfungen (extern, nicht in dieser Umgebung

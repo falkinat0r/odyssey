@@ -25,7 +25,7 @@
       {% block header_right %}
         <a class="level-chip" href="{{ url_for('odyssey.progress') }}">
           <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
-          <span>Level {{ progress.level if progress else 1 }}</span>
+          <span>Level {{ progress.level if progress else 1 }}{% if progress %} · {{ progress.rank }}{% endif %}</span>
           <span class="level-chip-xp">{{ progress.xp_in_level if progress else 0 }}/100 XP</span>
         </a>
       {% endblock %}

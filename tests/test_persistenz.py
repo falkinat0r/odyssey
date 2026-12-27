@@ -39,10 +39,12 @@ def _runs_snapshot(conn):
 
 
 def _insert_done_run(conn, run_id: str, quest_id: str, thema: str, ort: str,
-                    zeit: str, minuten: int, now) -> None:
+                    zeit: str, minuten: int, now, euro: int = 15) -> None:
+    # euro-Standard bewusst != 0: der V0.2-Geheim-Erfolg „Null-Kosten" soll
+    # in Bestands-Tests (die nur die alte Schwelle prüfen) nicht mitzünden.
     snapshot = {
         "id": quest_id, "titel": "T", "auftrag": "A", "thema": thema,
-        "minuten": minuten, "euro": 0, "ort": ort, "zeit": zeit,
+        "minuten": minuten, "euro": euro, "ort": ort, "zeit": zeit,
     }
     now_iso = now.isoformat(timespec="seconds")
     with conn:

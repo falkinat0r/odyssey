@@ -28,17 +28,24 @@ Vorschau mit neu, geändert samt Feldvergleich, unverändert und Fehlern mit Zei
 Dauer aus minuten ableiten. Kurz 1–120, Abenteuer 121–240, Tagesausflug 241–720. Exakt ein Modus, optional weitere Zeitobergrenze innerhalb des Modus. Über 720 Minuten nur für Altimporte speichern und bei Vorschau als außerhalb des Angebots kennzeichnen. Standard Kurz. Nach Abschluss oder Abbruch Modus und Zeit zurücksetzen. Filteränderungen betreffen nur die nächste Karte. Angebot und gestartete Karte nie automatisch durch einen Wetterwechsel ersetzen.
 Alle Filteränderungen direkt per POST /settings in Reihenfolge sichern. Ziehung wartet auf offene Änderungen. Nach bestätigter Transaktion aus Serverstand rendern, auch beim Wiederöffnen. Netzwerkfehler mit „Nicht gespeichert · Erneut versuchen“ zeigen. Dieselbe Aktions-ID wiederverwenden, bei unklarem Ausgang Serverstand neu laden. Keine Offline-Zusage.
 
-### Fortschritt
-Bis 15 Minuten 10 XP, 16–60 Minuten 20 XP, 61–120 Minuten 30 XP, Abenteuer 40 XP, Tagesausflug 50 XP. Nur started → done zählt, auch bei späterer gültiger Wiederholung. XP anhand des Snapshots. Im selben Datenbank-Commit wie done eine Buchung mit run_id als Primärschlüssel schreiben, dann Erfolge mit eindeutigem Code, run_id und UTC-Zeitpunkt freischalten. Level = 1 + ganzzahliger Anteil von Gesamt-XP / 100. Rest modulo 100 als Fortschritt. Keine Bonuspunkte.
-- Losgezogen — erster Abschluss
-- Fünf auf einen Streich — fünf verschiedene abgeschlossene Quest-IDs insgesamt
-- Frische Luft — drei Abschlüsse draußen
-- Querbeet — vier verschiedene abgeschlossene Themen
-- Goldene Stunde — erste erledigte sunrise- oder sunset-Karte
-- Tagesreise — erster erledigter Tagesausflug
+### Fortschritt (V0.2 ausgebaut)
+Bis 15 Minuten 10 XP, 16–60 Minuten 20 XP, 61–120 Minuten 30 XP, Abenteuer 40 XP, Tagesausflug 50 XP. Nur started → done zählt, auch bei späterer gültiger Wiederholung. XP anhand des Snapshots. Im selben Datenbank-Commit wie done eine Buchung mit run_id als Primärschlüssel schreiben, dann Erfolge mit eindeutigem Code, run_id und UTC-Zeitpunkt freischalten. Level = 1 + ganzzahliger Anteil von Gesamt-XP / 100. Rest modulo 100 als Fortschritt. Keine Bonuspunkte. Jeder Level-Bereich trägt zusätzlich ein Rang-Etikett (die Formel bleibt unverändert): Level 1–4 „Aufbruch“, 5–9 „Wanderer“, 10–19 „Pfadfinder“, 20–39 „Entdecker“, 40–69 „Wegmeister“, ab 70 „Legendär“.
+
+Erfolge als Familien mit Stufen (Bronze/Silber/Gold); Bestands-Codes bleiben als Bronze-Stufe erhalten (keine Migration). Geheimnisse zeigen sich erst bei Freischaltung – gesperrt erscheinen sie als „???" mit vagem Hinweis:
+- Losgezogen — erster Abschluss (ohne Stufen)
+- Fünf auf einen Streich — 5/15/30 verschiedene abgeschlossene Quest-IDs
+- Frische Luft — 3/10/25 Abschlüsse draußen
+- Querbeet — 4/7/10 verschiedene abgeschlossene Themen
+- Goldene Stunde — 1/5/10 erledigte sunrise- oder sunset-Karten
+- Tagesreise — 1/5/10 erledigte Tagesausflüge
+- Ausdauer — 10/25/50 Abschlüsse insgesamt
+- Themenspezialist — 5/10/15 verschiedene Quests aus demselben Thema
+- Geheimnisse: Null-Kosten (Quest mit 0-€-Budget), Legendensucher (Quest aus dem Thema „Legendary“), Regenritter (draußen trotz mindestens 60 % Regenrisiko, aus dem eingefrorenen Kontext – Alt-Runs lösen ihn nie aus), Nachteule (Abend-Quest), Doppelgänger (dieselbe Quest zweimal).
+
+/progress zusätzlich: Kennzahlen-Block (Abgeschlossen/Abgebrochen/Übersprungen/Ausgeblendet, Abschlüsse ohne Abbruch, geschätzte Questzeit, draußen/drinnen, erste/letzte Quest, Themen) und dezente Fortschrittsanzeige gesperrter Stufen (z. B. „7/15“). Keine Ranglisten, keine täglichen Verpflichtungen, kein Druck.
 
 ### Gestaltung
-Warmweiß #FAF9F6, Anthrazit #202522, Akzent Dunkelgrün #245443. Systemschrift, großzügige Abstände, maximal 560 px Inhaltsbreite. Auf Start nur Wortmarke, dezenter Link „Level 2 · 30/100 XP“ als dynamisches Beispiel, Hauptknopf und eingeklappte Filter. Karte mit Titel, Auftrag, kompakter Metazeile und höchstens einer Wetterzeile. Sekundäraktionen als Textbuttons. Nach Abschluss kurze Bestätigung mit XP und ggf. Erfolg. Details unter /progress. Keine Konfetti-Effekte, Kartenstapel, Soundeffekte oder modalen Belohnungen.
+Warmweiß #FAF9F6, Anthrazit #202522, Akzent Dunkelgrün #245443. Systemschrift, großzügige Abstände, maximal 560 px Inhaltsbreite. Auf Start nur Wortmarke, dezenter Link „Level 2 · Pfadfinder · 30/100 XP“ als dynamisches Beispiel (V0.2: Rang im Chip; schmale Screens zeigen „Level N · Rang“ ohne XP-Teil), Hauptknopf und eingeklappte Filter. Karte mit Titel, Auftrag, kompakter Metazeile und höchstens einer Wetterzeile. Sekundäraktionen als Textbuttons. Nach Abschluss kurze Bestätigung mit XP und ggf. Erfolg. Details unter /progress. Keine Konfetti-Effekte, Kartenstapel, Soundeffekte oder modalen Belohnungen.
 
 ### Wetter und Sonne
 Serverseitig Open-Meteo anbinden. Konfigurierbare Beispielwerte LAT=48.41, LON=9.06 als grobe Region Mössingen, keine genaue Nutzerposition. Ohne Konfiguration oder bei WEATHER_ENABLED=false keine externen Anfragen. Bei Einrichtung auf Übermittlung der Koordinaten hinweisen. Auf Karten Referenzort benennen. Quellenlink „Wetterdaten von Open-Meteo“ auf https://open-meteo.com/ und CC BY 4.0 mit Link, eigene Verdichtung kennzeichnen. Dokumentation https://open-meteo.com/en/docs und Konditionen https://open-meteo.com/en/pricing
@@ -50,6 +57,6 @@ Für sunrise und sunset unabhängig von festen Tageszeiten Ereignis am lokalen D
 
 ### Weitere Pflichtprüfungen
 7. Zeitgrenzen 120/121, 240/241, 720/721 und Rücksetzung prüfen. Mit aktivem Angebot Filter ändern, neu laden und beide Zustände prüfen.
-8. Abschluss mit 90 bisherigen XP und 10 XP Zuwachs ergibt Level 2 und 0/100. Doppelklick, Timeout nach Commit und Retry buchen nur einmal. Alle sechs Erfolge jeweils knapp unter und an der Schwelle testen. Abbruch ergibt null XP.
+8. Abschluss mit 90 bisherigen XP und 10 XP Zuwachs ergibt Level 2 und 0/100. Doppelklick, Timeout nach Commit und Retry buchen nur einmal. Alle Erfolge (Stufen und Geheimnisse) jeweils knapp unter und an der Schwelle testen. Abbruch ergibt null XP.
 9. API mit Fixtures simulieren. Sonnenabstand 29/30/60/61 Minuten, Sommerzeitwechsel, Regen 59/60 %, verspätete Rückkehr, fremder Standort, deaktivierter Worker, Timeout, beschädigtes JSON und abgelaufener Cache. Ziehen ohne Netzwerk testen.
 10. Fortschritt nach Katalogänderung, Neustart und Restore identisch. 36 Seed-Zeilen, davon 30 kurz, drei Abenteuer und drei Tagesausflüge. Alte 30-Zeilen-Datei bleibt importierbar.

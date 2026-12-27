@@ -277,6 +277,52 @@ def all_runs_summary(conn: sqlite3.Connection) -> dict:
     return {row["status"]: row["n"] for row in rows}
 
 
+def progress_stats(conn: sqlite3.Connection) -> dict:
+    """Kennzahlen für den Fortschritts-Block (V0.2) – rein lesend.
+
+    Questdaten (Zeit, Thema, Ort) liegen in den unveränderlichen Snapshots;
+    die Auswertung läuft über json_extract (SQLite-JSON1) pro abgeschlossenem
+    Run – der Katalog kann sich ändern, ohne die Historie zu verfälschen.
+    """
+    totals = conn.execute(
+        """
+        SELECT COUNT(*) AS done,
+               COALESCE(SUM(CAST(json_extract(snapshot, '$.minuten') AS INTEGER)), 0) AS minuten,
+               COALESCE(SUM(CASE WHEN json_extract(snapshot, '$.ort') = 'draussen' THEN 1 ELSE 0 END), 0) AS draussen,
+               MIN(ended_at) AS erster,
+               MAX(ended_at) AS letzter
+        FROM runs WHERE status = 'done'
+        """
+    ).fetchone()
+    themen_rows = conn.execute(
+        """
+        SELECT json_extract(snapshot, '$.thema') AS thema, COUNT(*) AS n
+        FROM runs WHERE status = 'done'
+        GROUP BY thema
+        ORDER BY n DESC, thema ASC
+        """
+    ).fetchall()
+    counts = all_runs_summary(conn)
+    done = counts.get("done", 0)
+    aborted = counts.get("aborted", 0)
+    quote_prozent = None
+    if done + aborted > 0:
+        quote_prozent = round(100 * done / (done + aborted))
+    return {
+        "done": done,
+        "aborted": aborted,
+        "skipped": counts.get("skipped", 0),
+        "hidden": counts.get("hidden", 0),
+        "minuten": int(totals["minuten"]),
+        "draussen": int(totals["draussen"]),
+        "drinnen": done - int(totals["draussen"]),
+        "erster": totals["erster"],
+        "letzter": totals["letzter"],
+        "themen": [{"thema": row["thema"], "n": row["n"]} for row in themen_rows],
+        "quote_prozent": quote_prozent,
+    }
+
+
 # ---------------------------------------------------------------------------
 # XP-Buchung (nur über gamification aufgerufen, hier die reine DB-Operation)
 # ---------------------------------------------------------------------------

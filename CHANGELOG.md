@@ -4,7 +4,35 @@ Alle nennenswerten Änderungen dieses Projekts. Format orientiert sich an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/); Versionsschema:
 bis V0.1abnahme `V0.x`, danach semantisch.
 
-## [Unveröffentlicht] – v0.2 (Katalog-Erweiterung und -Kuratie durch Betreiber)
+## [Unveröffentlicht] – v0.2 (Katalog-Kuratie und Gamification-Ausbau)
+
+### Hinzugefügt
+
+- **Gamification-Ausbau (freigegeben):** Aus den sechs initialen Erfolgen
+  werden **27 Erfolge** – fünf Familien mit **Stufen** (Bronze/Silber/Gold;
+  die Bestands-Codes bleiben als Bronze-Stufe erhalten, keine Migration),
+  zwei neue Familien (**Ausdauer** 10/25/50 Abschlüsse,
+  **Themenspezialist** 5/10/15 verschiedene Quests je Thema) und **fünf
+  Geheimnisse** (Null-Kosten, Legendensucher, Regenritter, Nachteule,
+  Doppelgänger), die gesperrt als „???" mit vagem Hinweis erscheinen.
+- **Ränge:** Das Level bleibt rein numerisch (Formel laut Pflichtenheft
+  unverändert: `1 + floor(Gesamt-XP/100)`), trägt aber je Level-Bereich
+  ein Etikett: Aufbruch (1–4), Wanderer (5–9), Pfadfinder (10–19),
+  Entdecker (20–39), Wegmeister (40–69), Legendär (ab 70). Sichtbar im
+  Level-Chip („Level N · Rang“), im `/progress`-Hero und in der
+  Abschluss-Bestätigung.
+- **`/progress` ausgebaut:** Kennzahlen-Block (Abgeschlossen/Abgebrochen/
+  Übersprungen/Ausgeblendet, Abschlüsse ohne Abbruch in %, geschätzte
+  Questzeit, draußen/drinnen, erste/letzte Quest, Themen) – rein lesende
+  Aggregation über die Snapshots (`store.progress_stats`, json_extract).
+  Erfolge nach Familie gruppiert; gesperrte Stufen zeigen dezent den
+  Zählstand („7/15“). Geheimnisse in eigener Sektion.
+- **Bestätigung:** Stufen-Name („Fünf auf einen Streich · Bronze“) und
+  eigenes Label „Geheimnis enthüllt“ für Geheimnisse; Level-Zeile mit Rang.
+- **Regenritter-Datenbasis:** `_build_context` friert das Regenrisiko
+  strukturiert (`context.max_precip`) beim Ziehen ein. Alt-Runs tragen das
+  Feld nicht und lösen den Erfolg bewusst nie aus (keine Nachtragung).
+- **Version:** `app.__version__ = "0.2.0"`.
 
 ### Geändert
 
@@ -34,6 +62,30 @@ bis V0.1abnahme `V0.x`, danach semantisch.
   Installation. Der Import löscht nie Bestandszeilen: die 23 entfernten
   Alt-Queste bleiben auf Bestandsinstallationen als inaktive Zeilen
   bestehen und werden deshalb nie angeboten.
+- **Doku nachgezogen:** `02-Pflichtenheft.md` (Abschnitt „Fortschritt"
+  jetzt mit Rängen, Stufen und Geheimnissen; Abnahme 8 prüft alle Erfolge)
+  und `01-Lastenheft.md` (L9) auf V0.2 gehoben.
+
+### Abweichung vom Pflichtenheft (freigegeben)
+
+- **„Sechs Erfolge" (L9) werden durch 27 Erfolge ersetzt** – Stufen-Familien
+  (Bronze/Silber/Gold), zwei neue Familien und fünf Geheimnisse. XP-Werte,
+  Level-Formel und „keine Bonuspunkte" bleiben unverändert laut
+  Pflichtenheft; keine Ranglisten, keine täglichen Verpflichtungen.
+  Freigabe des Betreibers: 2026-12-27 (Rückfrage-Runde zu Umfang, Stufen,
+  Geheimnissen, Grenzen und Doku).
+
+### QA & Tests
+
+- Suite: **229 pytest-Tests** (V0.2: +42 gegenüber V0.1.1), alle grün.
+  Neu: `test_gamification.py` auf 61 Tests erweitert (Stufen knapp
+  unter/an der Schwelle, Geheimnisse, Register-Konsistenz, Ränge an
+  Grenzen, Übersicht) und `test_fortschritt_ui.py` (9) für Rendering,
+  Kennzahlen und Bestätigungs-Labels.
+- Browser-QA (360-px-Chip, Dark-Kontrast der neuen Klassen): **extern
+  ausstehend** – lokal ohne Node/Docker nicht prüfbar; der Chip wurde
+  konservativ skaliert (XP-Teil ab ≤ 540 px ausgeblendet). Prüfschritte
+  in `docs/TESTING.md`.
 
 ## [0.1.1] – 2026-12-26
 
