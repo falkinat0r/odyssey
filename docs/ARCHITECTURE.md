@@ -165,8 +165,11 @@ Design-System in `style.css` (Token-Palette, Dark Mode via
   Unique-Index gegen Doppeltipp/parallele Requests (pro Sitzung und
   global).
 - Gunicorn nur unter Linux/Docker; lokal Flask-Dev-Server.
-- Keine Host-Allowlist: die App akzeptiert jeden Host-Header – bewusste
-  Abweichung für privaten LAN-/Tailnet-Betrieb (Freigabe und Begründung:
-  CHANGELOG 0.1.0).
+- Host-Allowlist (`ALLOWED_HOSTS`): Requests mit unerlaubtem Hostnamen
+  bekommen 403. Default `localhost,127.0.0.1,::1`; für Tailscale-/LAN-
+  Zugriff den eigenen Hostnamen in `.env` setzen (Compose gibt die
+  Variable an den Container weiter). Ursprünglich auf Betreiber-Wunsch
+  entfernt (CHANGELOG 0.1.0), mit der Code-Scanning-Härtung wieder
+  eingeführt.
 - Kein Service-Worker/Offline-Cache (keine Offline-Zusage).
 - Jahresansicht (Optional aus Lastenheft) bleibt im Backlog.

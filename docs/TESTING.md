@@ -5,7 +5,7 @@
 ```powershell
 # Windows (diese Entwicklungsumgebung)
 .venv\Scripts\python.exe -m pytest tests\ -q
-# -> 229 passed
+# -> 232 passed
 
 # Linux/macOS
 .venv/bin/python -m pytest tests -q
